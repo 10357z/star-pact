@@ -1,0 +1,25 @@
+{
+  "name": "star-pact",
+  "private": true,
+  "version": "1.0.0",
+  "description": "星轨契约 - Vue3 + Three.js 原创策略卡牌游戏",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "pinia": "^2.3.1",
+    "three": "^0.173.0",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/three": "^0.173.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.7.3",
+    "vite": "^6.1.0",
+    "vue-tsc": "^2.2.4"
+  }
+}
