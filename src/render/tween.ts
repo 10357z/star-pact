@@ -28,6 +28,12 @@ export class TweenManager {
     this.push(object, object.position.clone(), target, durationMs, onDone)
   }
 
+  /** 落位动画：从 25% 缩放到原始尺寸。 */
+  appear(object: THREE.Object3D, durationMs: number): void {
+    object.scale.setScalar(0.25)
+    this.push(object, object.position.clone(), new THREE.Vector3(1, 1, 1), durationMs, null)
+  }
+
   private push(object: THREE.Object3D, toPosition: THREE.Vector3, toScale: THREE.Vector3, durationMs: number, onDone: (() => void) | null): void {
     this.items.push({
       object,

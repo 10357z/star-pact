@@ -251,6 +251,10 @@ export class Board3D {
     this.applyHighlights()
   }
 
+  getStarObject(uid: string): THREE.Object3D | null {
+    return this.starVisuals.get(uid)?.group ?? null
+  }
+
   private applyHighlights(): void {
     this.starVisuals.forEach((visual, uid) => {
       setHoloState(visual.material, uid === this.hoverUid, uid === this.selectedUid)

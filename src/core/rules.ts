@@ -1,11 +1,11 @@
 import {
   cellAt,
-  findStarByUid,
   isEmpty,
   neighbors,
   placeStarOnBoard,
   removeStarFromBoard,
   sealCell,
+  starAt,
 } from './board'
 import { CONFIG } from './config'
 import {
@@ -239,22 +239,22 @@ export function applyCast(state: GameState, faction: Faction, uid: string, targe
   let detail = ''
 
   if (def.spell === 'flare') {
-    const found = findStarByUid(state, card.uid)
+    const found = starAt(state, origin.row, origin.col)
     if (found === null) return { ok: false, reason: '目标星卡不存在', delta2: 0 }
-    found.star.lum = Math.min(3, found.star.lum + 1)
-    detail = `辉耀：光度提升至 ${found.star.lum}`
+    found.lum = Math.min(3, found.lum + 1)
+    detail = `辉耀：光度提升至 ${found.lum}`
   } else if (def.spell === 'bridge') {
-    const found = findStarByUid(state, card.uid)
+    const found = starAt(state, origin.row, origin.col)
     if (found === null || target.edge === undefined) return { ok: false, reason: '目标星卡不存在', delta2: 0 }
-    found.star.ports[target.edge] = true
+    found.ports[target.edge] = true
     detail = `星桥：开启 ${target.edge} 接口`
   } else if (def.spell === 'refract') {
-    const found = findStarByUid(state, card.uid)
+    const found = starAt(state, origin.row, origin.col)
     if (found === null || target.hue === undefined) return { ok: false, reason: '目标星卡不存在', delta2: 0 }
-    found.star.hue = target.hue
+    found.hue = target.hue
     detail = `折射：色相改为 ${target.hue}`
   } else if (def.spell === 'pull') {
-    const found = findStarByUid(state, card.uid)
+    const found = starAt(state, origin.row, origin.col)
     if (found === null || target.edge === undefined) return { ok: false, reason: '目标星卡不存在', delta2: 0 }
     const delta = EDGE_DELTA[target.edge]
     const dest: Coord = { row: origin.row + delta.row, col: origin.col + delta.col }
