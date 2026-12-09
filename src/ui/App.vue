@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import './styles/tokens.css'
+import './styles/base.css'
 import { useGameStore } from '../state/store'
 import MainMenuView from './views/MainMenuView.vue'
 import LevelSelectView from './views/LevelSelectView.vue'
@@ -32,42 +34,6 @@ function goMenu(): void {
 </template>
 
 <style>
-:root {
-  color-scheme: dark;
-  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --ink: #eaf2ff;
-  --muted: #92a4c8;
-  --gold: #ffd98a;
-  --cyan: #7fe8e0;
-  --violet: #b79cff;
-  --panel: rgba(12, 18, 42, 0.82);
-  --border: rgba(150, 180, 255, 0.22);
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#app {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-body {
-  background: #050818;
-  color: var(--ink);
-}
-
-button {
-  font-family: inherit;
-  cursor: pointer;
-}
-
 .app-root {
   position: relative;
   width: 100%;
@@ -80,51 +46,15 @@ button {
   left: 14px;
   bottom: 14px;
   z-index: 60;
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: rgba(8, 14, 34, 0.86);
-  color: var(--muted);
+  padding: var(--s2) var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--bg-panel);
+  color: var(--ink-dim);
   font-size: 12px;
 }
 
 .back-fab:hover {
-  color: var(--ink);
-  border-color: var(--cyan);
-}
-
-.panel {
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--panel);
-  backdrop-filter: blur(10px);
-}
-
-.primary-btn {
-  padding: 10px 22px;
-  border: 1px solid rgba(255, 217, 138, 0.55);
-  border-radius: 999px;
-  background: linear-gradient(135deg, rgba(255, 217, 138, 0.22), rgba(127, 232, 224, 0.12));
-  color: var(--gold);
-  font-size: 14px;
-  letter-spacing: 1px;
-}
-
-.primary-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.ghost-btn {
-  padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.ghost-btn:hover {
   color: var(--ink);
   border-color: var(--cyan);
 }
