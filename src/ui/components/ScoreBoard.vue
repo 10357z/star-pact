@@ -42,14 +42,16 @@ const stats = computed(() => {
 <style scoped>
 .score-board {
   width: 168px;
-  padding: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
   pointer-events: auto;
 }
 .level-name {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1px;
   color: var(--gold);
   margin-bottom: 10px;
-  letter-spacing: 1px;
 }
 .row {
   display: flex;

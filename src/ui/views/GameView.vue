@@ -61,16 +61,16 @@ const store = useGameStore()
 .left {
   position: absolute;
   top: 88px;
-  left: 16px;
+  left: 12px;
 }
 .right {
   position: absolute;
   top: 88px;
-  right: 16px;
+  right: 12px;
 }
 .bottom {
   position: absolute;
-  bottom: 14px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
   width: min(820px, 94vw);
@@ -85,10 +85,10 @@ const store = useGameStore()
     right: 8px;
   }
   .score-board {
-    width: 130px;
+    width: 140px;
   }
   .task-panel {
-    width: 170px;
+    width: 168px;
   }
 }
 </style>

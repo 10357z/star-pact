@@ -41,14 +41,16 @@ const title = computed(() => {
 }
 .modal {
   width: min(420px, 90vw);
-  padding: 26px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
   text-align: center;
 }
 h2 {
   margin: 0 0 8px;
-  font-size: 26px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1px;
   color: var(--gold);
-  letter-spacing: 3px;
 }
 .reason {
   margin: 0 0 18px;

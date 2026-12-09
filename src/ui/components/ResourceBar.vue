@@ -50,7 +50,8 @@ const actionFlags = computed(() => {
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 10px 16px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
   pointer-events: auto;
 }
 .block {

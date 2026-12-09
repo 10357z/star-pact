@@ -63,14 +63,16 @@ function targetLabel(target: SpellTarget): string {
 
 <style scoped>
 .task-panel {
-  width: 218px;
-  padding: 12px;
+  width: 200px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
   pointer-events: auto;
   max-height: 100%;
   overflow-y: auto;
 }
 .panel-title {
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 1px;
   color: var(--cyan);
   margin-bottom: 8px;
