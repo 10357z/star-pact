@@ -1,25 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
-import { displayScore, LEVELS } from '../../core/game'
+import { LEVELS } from '../../core/game'
 import { loadGame } from '../../state/persist'
 
-/* ===== 三层视觉开关常量（便于单独关闭某一层） ===== */
-const SHOW_STAR_LAYER = true       // 星点层（canvas 闪烁星空）
-const SHOW_ASTROLABE = true        // 星盘环（星盘图 + 同心圆 + 刻度）
-const SHOW_CONSTELLATIONS = true   // 星座连线（三组生长细线）
+/* ===== 视觉开关常量 ===== */
+const SHOW_STAR_LAYER = true       // canvas 星点层
+const SHOW_ASTROLABE = true        // 星盘图 + 细圆环
+const SHOW_CONSTELLATIONS = true   // 星座连线
 
 const store = useGameStore()
 
-const statusLine = computed(() => {
-  const progress = store.progress
-  const unlocked = progress.unlocked.length
-  const best = Object.values(progress.best)
-  const top = best.length === 0 ? 0 : Math.max(...best)
-  return `已解锁 ${unlocked} / ${LEVELS.length} 关 · 最高共鸣 ${displayScore(top)}`
-})
-
-/** 右上角存档状态：有档显示关卡序号，无档显示「无存档」 */
+/** 右上角存档状态：有档显示「存档 · 关卡 N」，无档显示「无存档」 */
 const saveStatus = computed(() => {
   if (!store.canContinue) return '无存档'
   const saved = loadGame()
@@ -29,34 +21,22 @@ const saveStatus = computed(() => {
   return `存档 · 关卡 ${number}`
 })
 
-/* ===== 菜单项与内联 SVG 线性图标（无图标库、无新增依赖） ===== */
-const ICONS = {
-  star: 'M8 1.4 L9.5 6.5 L14.6 8 L9.5 9.5 L8 14.6 L6.5 9.5 L1.4 8 L6.5 6.5 Z',
-  loop: 'M13.2 6.4 A5.4 5.4 0 1 0 13 10.2 M13.2 6.4 L13.2 3.1 M13.2 6.4 L9.9 6.4',
-  doc: 'M4 2.2 H9.6 L12 4.6 V13.8 H4 Z M9.6 2.2 V4.6 H12 M6.1 7.2 H9.9 M6.1 10 H9.9',
-  gear: 'M8 5.1 A2.9 2.9 0 1 0 8 10.9 A2.9 2.9 0 1 0 8 5.1 M8 1.4 V3 M8 13 V14.6 M1.4 8 H3 M13 8 H14.6 M3.3 3.3 L4.4 4.4 M11.6 11.6 L12.7 12.7 M12.7 3.3 L11.6 4.4 M4.4 11.6 L3.3 12.7',
-} as const
-
+/* ===== 菜单项：主按钮 + 三个纯文字次要项 ===== */
 interface MenuItem {
   readonly key: string
   readonly label: string
-  readonly icon: string
-  readonly cls: string
   readonly disabled: boolean
 }
 
 const menuItems = computed<MenuItem[]>(() => [
-  { key: 'start', label: '开始观星', icon: ICONS.star, cls: 'primary', disabled: false },
-  {
-    key: 'continue',
-    label: store.canContinue ? '继续存档' : '暂无存档',
-    icon: ICONS.loop,
-    cls: 'secondary',
-    disabled: !store.canContinue,
-  },
-  { key: 'score', label: '评分信息', icon: ICONS.doc, cls: 'minor', disabled: false },
-  { key: 'settings', label: '设置', icon: ICONS.gear, cls: 'minor', disabled: false },
+  { key: 'start', label: '开始观星', disabled: false },
+  { key: 'continue', label: '继续存档', disabled: !store.canContinue },
+  { key: 'score', label: '评分信息', disabled: false },
+  { key: 'settings', label: '设置', disabled: false },
 ])
+const secondaryItems = computed(() => menuItems.value.slice(1))
+
+const selectedIndex = ref(-1)
 
 function trigger(index: number): void {
   const item = menuItems.value[index]
@@ -67,25 +47,21 @@ function trigger(index: number): void {
   else store.setRoute('settings')
 }
 
-/* ===== 键盘导航：↑↓ 切换选中项，Enter 触发，跳过禁用项 ===== */
-const selectedIndex = ref(-1)
-
 function focusIndex(index: number): void {
-  const buttons = document.querySelectorAll<HTMLButtonElement>('.menu-btn')
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.nav-item')
   buttons[index]?.focus()
 }
 
+/** ↑↓ 切换（跳过禁用项，循环），Enter 触发当前项 */
 function onKeydown(event: KeyboardEvent): void {
-  const items = menuItems.value
-  const available = items
+  const available = menuItems.value
     .map((item, index) => (item.disabled ? -1 : index))
     .filter((index) => index >= 0)
   if (available.length === 0) return
 
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
-    const current = selectedIndex.value
-    let position = available.indexOf(current)
+    let position = available.indexOf(selectedIndex.value)
     if (position < 0) position = event.key === 'ArrowDown' ? -1 : 0
     const next = event.key === 'ArrowDown'
       ? (position + 1) % available.length
@@ -100,7 +76,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-/* ===== 星座连线：三组，每组 4~6 点，避开中央标题区 ===== */
+/* ===== 星座连线：三组 4~6 点，避开中央标题区 ===== */
 interface Constellation {
   readonly style: Readonly<Record<string, string>>
   readonly points: ReadonlyArray<readonly [number, number]>
@@ -112,7 +88,7 @@ const constellations: Constellation[] = [
   { style: { bottom: '15%', left: '8%' }, points: [[12, 52], [50, 26], [88, 56], [126, 34], [168, 60]] },
 ]
 
-/* ===== 星点层：种子来自 canvas 尺寸，尊重降低动态效果 ===== */
+/* ===== 星点层：尊重 prefers-reduced-motion ===== */
 interface Star {
   x: number
   y: number
@@ -215,41 +191,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="menu">
-    <!-- 底层渐变 → 星云位图（opacity .45）→ canvas 星点：位图夹在两者之间 -->
-    <div class="layer-nebula" />
-    <div class="layer-nebula-img" aria-hidden="true" />
+    <!-- ===== 全屏背景层：fixed + inset:0 + object-fit:cover，无任何矩形边界 ===== -->
+    <img class="layer-space" src="/assets/menu-nebula.png" alt="" aria-hidden="true" />
+    <div class="layer-shade" aria-hidden="true" />
     <div v-if="SHOW_STAR_LAYER" ref="starLayer" class="layer-stars">
       <canvas ref="canvasRef" class="stars-canvas" />
     </div>
-
-    <!-- 星盘纹章：标题正后方，screen 混合去黑底，90 秒一圈 -->
-    <img
-      v-if="SHOW_ASTROLABE"
-      class="astrolabe-img"
-      src="/assets/menu-astrolabe.png"
-      alt=""
-      aria-hidden="true"
-    />
-    <!-- 原来两层 CSS 细圆环保留，透明度降到 0.08，避免与星盘图重复 -->
-    <svg v-if="SHOW_ASTROLABE" class="astrolabe" viewBox="0 0 460 460" aria-hidden="true">
-      <g class="astrolabe-rot">
-        <circle cx="230" cy="230" r="190" fill="none" stroke="var(--line-strong)" stroke-width="1" />
-        <circle cx="230" cy="230" r="210" fill="none" stroke="var(--line-strong)" stroke-width="1" />
-        <line
-          v-for="i in 12"
-          :key="i"
-          x1="230"
-          y1="20"
-          x2="230"
-          y2="10"
-          stroke="var(--line-strong)"
-          stroke-width="1"
-          :transform="`rotate(${i * 30} 230 230)`"
-        />
-      </g>
-    </svg>
-
-    <!-- 星座连线：三组 4~6 点，细线生长后淡出，避开中央标题 -->
     <div v-if="SHOW_CONSTELLATIONS" class="constellation-field" aria-hidden="true">
       <svg
         v-for="(group, index) in constellations"
@@ -273,45 +220,89 @@ onBeforeUnmount(() => {
         />
       </svg>
     </div>
+    <svg v-if="SHOW_ASTROLABE" class="astrolabe-rings" viewBox="0 0 460 460" aria-hidden="true">
+      <g class="astrolabe-rot">
+        <circle cx="230" cy="230" r="190" fill="none" stroke="var(--line-strong)" stroke-width="1" />
+        <circle cx="230" cy="230" r="210" fill="none" stroke="var(--line-strong)" stroke-width="1" />
+        <line
+          v-for="i in 12"
+          :key="i"
+          x1="230"
+          y1="20"
+          x2="230"
+          y2="10"
+          stroke="var(--line-strong)"
+          stroke-width="1"
+          :transform="`rotate(${i * 30} 230 230)`"
+        />
+      </g>
+    </svg>
+    <div class="layer-noise" aria-hidden="true" />
 
-    <div class="layer-vignette" />
+    <!-- ===== 顶栏 64px：左侧留空，右侧存档状态 + 齿轮按钮 ===== -->
+    <header class="topbar">
+      <div class="topbar-left" />
+      <div class="topbar-right">
+        <span class="save-status">{{ saveStatus }}</span>
+        <button class="gear-btn" type="button" aria-label="设置" @click="store.setRoute('settings')">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M8 5.1 A2.9 2.9 0 1 0 8 10.9 A2.9 2.9 0 1 0 8 5.1 M8 1.4 V3 M8 13 V14.6 M1.4 8 H3 M13 8 H14.6 M3.3 3.3 L4.4 4.4 M11.6 11.6 L12.7 12.7 M12.7 3.3 L11.6 4.4 M4.4 11.6 L3.3 12.7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
 
-    <div class="save-status">{{ saveStatus }}</div>
-
-    <main class="content">
+    <!-- ===== 中部 flex:1：严格按 标题组 → 18px → 主标题 → 12px → 副标题 → 28px → 星盘图 ===== -->
+    <main class="middle">
       <p class="eyebrow">STAR PACT</p>
       <h1 class="title">星轨契约</h1>
       <p class="subtitle">在夜空中连线，而非互相伤害</p>
-      <p class="status">{{ statusLine }}</p>
-
-      <div class="actions">
-        <div
-          v-for="(item, index) in menuItems"
-          :key="item.key"
-          class="row"
-          :style="{ '--d': `${index * 60}ms` }"
-        >
-          <button
-            class="menu-btn"
-            :class="[item.cls, { selected: selectedIndex === index }]"
-            type="button"
-            :disabled="item.disabled"
-            @click="trigger(index)"
-            @focus="selectedIndex = index"
-          >
-            <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <path :d="item.icon" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>{{ item.label }}</span>
-          </button>
-        </div>
-      </div>
+      <img
+        v-if="SHOW_ASTROLABE"
+        class="astrolabe-img"
+        src="/assets/menu-astrolabe.png"
+        alt=""
+        aria-hidden="true"
+      />
     </main>
 
-    <footer class="footer">v1.1 · 键盘 ↑↓ 选择 / Enter 确认</footer>
+    <!-- ===== 底部：距底 64px 起 ===== -->
+    <footer class="bottom">
+      <button
+        class="start-btn nav-item"
+        :class="{ selected: selectedIndex === 0 }"
+        type="button"
+        @click="trigger(0)"
+        @focus="selectedIndex = 0"
+      >
+        开始观星
+      </button>
 
-    <!-- 最上层：内联 SVG feTurbulence 噪点，opacity .03，不拦截点击 -->
-    <div class="layer-noise" aria-hidden="true" />
+      <div class="secondary-row">
+        <template v-for="(item, offset) in secondaryItems" :key="item.key">
+          <span v-if="offset > 0" class="sep" aria-hidden="true" />
+          <button
+            class="secondary-item nav-item"
+            :class="{ selected: selectedIndex === offset + 1 }"
+            type="button"
+            :disabled="item.disabled"
+            @click="trigger(offset + 1)"
+            @focus="selectedIndex = offset + 1"
+          >
+            {{ item.label }}
+          </button>
+        </template>
+      </div>
+
+      <p class="version">v1.1 · 键盘 ↑↓ 选择 / Enter 确认</p>
+    </footer>
   </div>
 </template>
 
@@ -319,90 +310,53 @@ onBeforeUnmount(() => {
 .menu {
   position: relative;
   width: 100%;
-  height: 100%;
-  overflow: hidden;
+  height: 100vh;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg-deep);
 }
 
-/* ===== 背景三层：渐变底色 z0 → 星云位图 z1 → canvas 星点 z2 ===== */
-.layer-nebula {
-  position: absolute;
+/* ===== 背景层 ===== */
+.layer-space {
+  position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.3;
   z-index: 0;
-  background:
-    radial-gradient(circle at 28% 24%, rgba(64, 96, 200, 0.22), transparent 46%),
-    radial-gradient(circle at 74% 72%, rgba(126, 72, 190, 0.18), transparent 44%),
-    radial-gradient(circle at 50% 52%, rgba(20, 40, 90, 0.34), transparent 62%);
-}
-
-.layer-nebula-img {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background-image: url('/assets/menu-nebula.png');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  opacity: 0.45;
   pointer-events: none;
 }
-
+.layer-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(5, 8, 24, 0.35) 0%,
+    rgba(5, 8, 24, 0.82) 70%,
+    rgba(5, 8, 24, 0.95) 100%
+  );
+}
 .layer-stars {
-  position: absolute;
+  position: fixed;
   inset: -20px;
   z-index: 2;
   transition: transform 500ms ease-out;
   will-change: transform;
+  pointer-events: none;
 }
-
 .stars-canvas {
   width: 100%;
   height: 100%;
   display: block;
 }
-
-/* ===== 星盘纹章：screen 去黑底，90 秒一圈 ===== */
-.astrolabe-img {
-  position: absolute;
-  left: 50%;
-  top: 40%;
-  z-index: 4;
-  width: clamp(320px, 34vw, 460px);
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
-  opacity: 0.55;
-  mix-blend-mode: screen;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  animation: astrolabe-img-spin 90s linear infinite;
-}
-
-/* 星盘环：保留 SVG 细圆环，透明度 0.08，60 秒匀速旋转 */
-.astrolabe {
-  position: absolute;
-  left: 50%;
-  top: 40%;
-  width: 460px;
-  height: 460px;
-  transform: translate(-50%, -50%);
-  z-index: 4;
-  opacity: 0.08;
-  pointer-events: none;
-}
-.astrolabe-rot {
-  transform-origin: 230px 230px;
-  animation: astrolabe-spin 60s linear infinite;
-}
-
-/* 星座连线层：三组细线依次生长再淡出，2.4 秒一轮 */
 .constellation-field {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 4;
+  z-index: 2;
   pointer-events: none;
 }
 .constellation {
@@ -423,255 +377,231 @@ onBeforeUnmount(() => {
 .constellation-dot {
   fill: var(--line-strong);
 }
-
-.layer-vignette {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: radial-gradient(ellipse at 50% 45%, transparent 30%, rgba(3, 6, 18, 0.84) 100%);
+.astrolabe-rings {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  width: 460px;
+  height: 460px;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  opacity: 0.08;
   pointer-events: none;
 }
-
-/* 最上层噪点：内联 SVG feTurbulence，极淡，不拦截交互 */
+.astrolabe-rot {
+  transform-origin: 230px 230px;
+  animation: astrolabe-spin 60s linear infinite;
+}
 .layer-noise {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 10;
+  z-index: 9;
   opacity: 0.03;
   pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-repeat: repeat;
 }
 
-/* 右上角存档状态 */
+/* ===== 顶栏 ===== */
+.topbar {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  height: 64px;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.topbar-left {
+  flex: 1;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 .save-status {
-  position: absolute;
-  top: 18px;
-  right: 22px;
-  z-index: 6;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1px;
   color: var(--ink-faint);
 }
-
-.content {
-  position: relative;
-  z-index: 5;
-  text-align: center;
-  padding-bottom: 36px;
+.gear-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: color 160ms ease-out;
+}
+.gear-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+.gear-btn:hover,
+.gear-btn:focus-visible {
+  color: var(--gold);
+}
+.gear-btn:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
 }
 
+/* ===== 中部 ===== */
+.middle {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
 .eyebrow {
   margin: 0;
-  font-size: 10px;
-  letter-spacing: 6px;
-  text-indent: 6px;
+  font-size: 11px;
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
   color: var(--ink-faint);
   animation: fade-in 720ms ease-out both;
 }
-
-/* 主标题：宋体字形 + 600 字重 + 0.14em 字距，背后 480px 径向光晕 */
 .title {
-  position: relative;
-  margin: 14px 0 0;
+  margin: 18px 0 0;
   font-family: var(--font-title-serif);
-  font-size: clamp(52px, 8vw, 92px);
+  font-size: clamp(52px, 7vw, 86px);
   font-weight: 600;
   letter-spacing: 0.14em;
   text-indent: 0.14em;
   color: var(--ink);
   text-shadow:
-    0 0 40px rgba(140, 200, 255, 0.38),
-    0 0 90px rgba(120, 160, 255, 0.16);
+    0 2px 18px rgba(5, 8, 24, 0.9),
+    0 0 40px rgba(140, 200, 255, 0.28);
   animation: rise 820ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.title::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: -1;
-  width: 480px;
-  height: 480px;
-  max-width: 92vw;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(circle, var(--glow-title) 0%, transparent 68%);
-  pointer-events: none;
-}
-
 .subtitle {
-  margin: 10px 0 0;
-  font-size: 13px;
-  letter-spacing: 3px;
-  text-indent: 3px;
-  color: var(--ink-dim);
+  margin: 12px 0 0;
+  font-size: 15px;
+  letter-spacing: 2px;
+  text-indent: 2px;
+  color: var(--ink-subtitle);
   animation: rise 820ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
 }
-
-.status {
-  margin: 24px 0 0;
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  color: var(--cyan);
-  opacity: 0.72;
-  animation: rise 820ms cubic-bezier(0.2, 0.8, 0.2, 1) 200ms both;
+.astrolabe-img {
+  margin: 28px 0 0;
+  width: clamp(180px, 18vw, 240px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  opacity: 0.4;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: astrolabe-img-spin 90s linear infinite;
 }
 
-.actions {
-  margin-top: 22px;
+/* ===== 底部 ===== */
+.bottom {
+  position: relative;
+  z-index: 5;
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  padding-bottom: 64px;
 }
-
-.row {
-  animation: rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  animation-delay: calc(280ms + var(--d, 0ms));
-}
-
-.menu-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 48px;
+.start-btn {
+  width: 320px;
+  height: 52px;
+  max-width: calc(100vw - 48px);
+  border: 1px solid rgba(255, 217, 138, 0.55);
   border-radius: var(--r-pill);
+  background: linear-gradient(180deg, rgba(255, 217, 138, 0.16), rgba(255, 217, 138, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 24px rgba(255, 217, 138, 0.1);
+  color: var(--gold);
   font-family: inherit;
   font-size: 14px;
   letter-spacing: 3px;
   text-indent: 3px;
   cursor: pointer;
-  transition:
-    transform 160ms ease-out,
-    box-shadow 160ms ease-out,
-    filter 160ms ease-out,
-    border-color 160ms ease-out,
-    color 160ms ease-out,
-    background 160ms ease-out;
+  transition: filter 160ms ease-out, box-shadow 160ms ease-out;
 }
-.btn-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-/* 选中态：竖线 0→56%、整行右移 4px、文字与图标变金色（hover / 键盘焦点统一） */
-.menu-btn::before {
-  content: '';
-  position: absolute;
-  left: -16px;
-  top: 50%;
-  width: 2px;
-  height: 0;
-  border-radius: 2px;
-  background: var(--gold);
-  transform: translateY(-50%);
-  transition: height 180ms ease-out;
-}
-.menu-btn:hover:not(:disabled),
-.menu-btn.selected:not(:disabled),
-.menu-btn:focus-visible:not(:disabled) {
-  color: var(--gold);
-  transform: translateX(4px);
-}
-.menu-btn:hover:not(:disabled)::before,
-.menu-btn.selected:not(:disabled)::before,
-.menu-btn:focus-visible:not(:disabled)::before {
-  height: 56%;
-}
-
-/* 主按钮：金色渐变材质 + 内高光 + 外发光 */
-.primary {
-  width: 260px;
-  color: var(--gold);
-  border: 1px solid rgba(255, 217, 138, 0.55);
-  background: linear-gradient(180deg, rgba(255, 217, 138, 0.16), rgba(255, 217, 138, 0.04));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 24px rgba(255, 217, 138, 0.10);
-}
-.primary:hover:not(:disabled),
-.primary.selected:not(:disabled),
-.primary:focus-visible:not(:disabled) {
+.start-btn:hover,
+.start-btn.selected,
+.start-btn:focus-visible {
   filter: brightness(1.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--shadow-glow-gold);
 }
-
-/* 次按钮降级：细边框 + 次级文字，去掉发光，仅 hover 提亮文字 */
-.secondary {
-  width: 260px;
-  color: var(--ink-dim);
-  border: 1px solid rgba(150, 180, 255, 0.22);
-  background: rgba(255, 255, 255, 0.02);
-  box-shadow: none;
-}
-.secondary:hover:not(:disabled),
-.secondary.selected:not(:disabled),
-.secondary:focus-visible:not(:disabled) {
-  color: var(--ink);
-  border-color: rgba(150, 180, 255, 0.22);
-  background: rgba(255, 255, 255, 0.02);
-}
-.secondary:disabled {
-  color: var(--ink-faint);
-  border-color: rgba(150, 180, 255, 0.22);
-  cursor: not-allowed;
-}
-.secondary:disabled::before {
-  display: none;
-}
-
-.minor {
-  width: 180px;
-  height: 38px;
-  font-size: 12.5px;
-  letter-spacing: 2px;
-  text-indent: 2px;
-  color: var(--ink-dim);
-  border: 1px solid rgba(150, 180, 255, 0.22);
-  background: transparent;
-  box-shadow: none;
-}
-.minor:hover:not(:disabled),
-.minor.selected:not(:disabled),
-.minor:focus-visible:not(:disabled) {
-  color: var(--ink);
-  border-color: rgba(150, 180, 255, 0.22);
-}
-
-.menu-btn:active:not(:disabled) {
-  transform: translateX(4px) translateY(1px);
-}
-.menu-btn:focus-visible {
+.start-btn:focus-visible,
+.secondary-item:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 3px;
 }
 
-/* 底部：分隔线距底 56px，宽 40%，版本信息在线下方 */
-.footer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 22px;
-  z-index: 5;
-  text-align: center;
-  font-size: 10px;
-  letter-spacing: 1.6px;
-  color: var(--ink-faint);
-  opacity: 0.65;
+.secondary-row {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
 }
-.footer::before {
+.sep {
+  width: 1px;
+  height: 12px;
+  background: var(--ink-dim);
+  opacity: 0.2;
+  flex: none;
+}
+.secondary-item {
+  position: relative;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-dim);
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: color 160ms ease-out;
+}
+.secondary-item::after {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: 34px; /* 相对 footer 底边 22px → 距视口底 56px */
-  width: 40%;
+  bottom: 0;
+  width: 0;
   height: 1px;
+  background: var(--gold);
   transform: translateX(-50%);
-  background: var(--ink);
-  opacity: 0.12;
+  transition: width 160ms ease-out;
+}
+.secondary-item:hover:not(:disabled),
+.secondary-item.selected:not(:disabled),
+.secondary-item:focus-visible:not(:disabled) {
+  color: var(--gold);
+}
+.secondary-item:hover:not(:disabled)::after,
+.secondary-item.selected:not(:disabled)::after,
+.secondary-item:focus-visible:not(:disabled)::after {
+  width: 100%;
+}
+.secondary-item:disabled {
+  color: var(--ink-faint);
+  cursor: not-allowed;
 }
 
+.version {
+  margin: 20px 0 0;
+  font-size: 12px;
+  letter-spacing: 1.4px;
+  color: var(--ink-faint);
+}
+
+/* ===== 动画 ===== */
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
@@ -685,8 +615,8 @@ onBeforeUnmount(() => {
   to { transform: rotate(360deg); }
 }
 @keyframes astrolabe-img-spin {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 @keyframes constellation-grow {
   0% { stroke-dashoffset: 260; opacity: 0; }
@@ -695,20 +625,19 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .title { letter-spacing: 0.14em; text-indent: 0.14em; }
-  .primary, .secondary { width: 220px; }
-  .astrolabe { width: 340px; height: 340px; top: 38%; }
-  .astrolabe-img { width: 62vw; top: 38%; }
-  .footer { display: none; }
-  .save-status { top: 12px; right: 14px; }
+  .topbar { padding: 0 16px; }
+  .start-btn { width: min(320px, calc(100vw - 48px)); }
+  .astrolabe-img { width: 62vw; }
+  .bottom { padding-bottom: 40px; }
 }
 
-/* 降低动态效果：关闭旋转、连线生长与位移过渡，保留可见焦点 */
+/* ===== 降低动态效果 ===== */
 @media (prefers-reduced-motion: reduce) {
-  .row, .title, .subtitle, .status, .eyebrow { animation: none; }
+  .eyebrow, .title, .subtitle { animation: none; }
   .layer-stars { transition: none; }
   .astrolabe-rot, .astrolabe-img, .constellation-line { animation: none; }
   .constellation-line { stroke-dashoffset: 0; opacity: 0.7; }
-  .menu-btn { transition: color 160ms ease-out, border-color 160ms ease-out, background 160ms ease-out; }
+  .secondary-item::after { transition: none; }
+  .start-btn, .secondary-item, .gear-btn { transition: none; }
 }
 </style>
