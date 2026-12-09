@@ -61,7 +61,7 @@ function isActive(uid: string): boolean {
 </script>
 
 <template>
-  <div class="hand-area panel">
+  <div class="hand-area">
     <div class="hand-title">手牌（{{ rows.length }}/5）</div>
     <div class="hand-list">
       <button
@@ -108,8 +108,13 @@ function isActive(uid: string): boolean {
 </template>
 
 <style scoped>
+/* 手牌区外层为透明容器：不套 .panel，避免与卡牌自身边框形成双框 */
 .hand-area {
-  padding: 10px 14px 12px;
+  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
   pointer-events: auto;
 }
 .hand-title {
