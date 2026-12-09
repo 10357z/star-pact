@@ -74,14 +74,17 @@ export function components(state: GameState, faction: Faction): PlacedStar[][] {
   return result
 }
 
-/** score2 整数：Σlum × (n + 1) × (全同色 ? 2 : 1)，绝不产生 0.5 累加。 */
+/**
+ * score2 整数：Σlum × (n + 1) × (全同色 ? 2 : 1)，显示时除以 2。
+ * 单星块（n=1）不触发同色倍率，保证显示得分等于该卡光度。
+ */
 export function score2Of(stars: readonly PlacedStar[]): number {
   const n = stars.length
   if (n === 0) return 0
   let lum = 0
   for (const s of stars) lum += s.lum
   const first = stars[0] as PlacedStar
-  const mono = stars.every((s) => s.hue === first.hue)
+  const mono = n > 1 && stars.every((s) => s.hue === first.hue)
   return lum * (n + 1) * (mono ? CONFIG.score.sameHueMultiplier : 1)
 }
 

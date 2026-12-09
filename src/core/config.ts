@@ -12,7 +12,7 @@ export const CONFIG = {
     max: 5,
   },
   score: {
-    /** score2 = Σlum × (n + 1) × (全同色 ? sameHueMultiplier : 1) */
+    /** score2 = Σlum × (n + 1) × (n > 1 且全同色 ? sameHueMultiplier : 1) */
     sameHueMultiplier: 2,
     /** 显示时 score2 / scale */
     displayScale: 2,
@@ -27,9 +27,8 @@ export const CONFIG = {
     lifetimeMs: 780,
   },
   shaders: {
-    /** 与 starfield.frag 中的 const int FBM_OCTAVES 保持一致。 */
-    fbmOctaves: 5,
     flowSpeed: 0.7,
+    // FBM 迭代次数是 starfield.frag 中的编译期常量，不在此处暴露可调参数。
   },
   tween: {
     flipMs: 420,
