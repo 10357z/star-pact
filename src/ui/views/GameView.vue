@@ -44,51 +44,54 @@ const store = useGameStore()
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
+  color: var(--ink-dim);
 }
 .hud {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
+/* 顶部资源条通栏：左右各留 16px，高度 56px 由 ResourceBar 自身控制 */
 .top {
   position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(860px, 94vw);
+  top: 16px;
+  left: 16px;
+  right: 16px;
 }
 .left {
   position: absolute;
-  top: 88px;
-  left: 12px;
+  top: 76px;
+  left: 16px;
 }
 .right {
   position: absolute;
-  top: 88px;
-  right: 12px;
+  top: 76px;
+  right: 16px;
 }
 .bottom {
   position: absolute;
-  bottom: 12px;
+  bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(820px, 94vw);
+  width: min(820px, calc(100vw - 32px));
 }
 @media (max-width: 900px) {
   .left {
-    top: 78px;
-    left: 8px;
+    top: 76px;
+    left: 16px;
   }
   .right {
-    top: 78px;
-    right: 8px;
+    top: 76px;
+    right: 16px;
   }
   .score-board {
     width: 140px;
   }
   .task-panel {
     width: 168px;
+  }
+  .bottom {
+    width: calc(100vw - 32px);
   }
 }
 </style>
