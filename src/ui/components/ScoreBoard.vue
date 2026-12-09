@@ -43,14 +43,18 @@ const stats = computed(() => {
 .score-board {
   width: 168px;
   padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(14px);
   pointer-events: auto;
 }
 .level-name {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 1px;
-  color: var(--gold);
+  color: var(--ink-dim);
   margin-bottom: 10px;
 }
 .row {
@@ -59,11 +63,12 @@ const stats = computed(() => {
   align-items: baseline;
   padding: 5px 0;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--ink-dim);
 }
 .row strong {
   font-size: 18px;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .row.small strong {
   font-size: 12px;

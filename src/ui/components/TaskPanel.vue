@@ -65,7 +65,11 @@ function targetLabel(target: SpellTarget): string {
 .task-panel {
   width: 200px;
   padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(14px);
   pointer-events: auto;
   max-height: 100%;
   overflow-y: auto;
@@ -74,7 +78,7 @@ function targetLabel(target: SpellTarget): string {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 1px;
-  color: var(--cyan);
+  color: var(--ink-dim);
   margin-bottom: 8px;
 }
 .task {
@@ -99,16 +103,16 @@ function targetLabel(target: SpellTarget): string {
   margin-top: 2px;
   font-size: 9px;
   line-height: 1.3;
-  color: var(--muted);
+  color: var(--ink-dim);
 }
 .opponent {
   margin-top: 10px;
   font-size: 10px;
-  color: #ff9ec7;
+  color: var(--ink-dim);
 }
 .targets {
   margin-top: 12px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   padding-top: 10px;
 }
 .target-btn {
@@ -116,7 +120,7 @@ function targetLabel(target: SpellTarget): string {
   width: 100%;
   margin-bottom: 4px;
   padding: 5px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: rgba(20, 30, 62, 0.8);
   color: var(--ink);
@@ -128,6 +132,6 @@ function targetLabel(target: SpellTarget): string {
 }
 .none {
   font-size: 10px;
-  color: var(--muted);
+  color: var(--ink-faint);
 }
 </style>
