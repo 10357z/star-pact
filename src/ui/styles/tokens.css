@@ -21,6 +21,10 @@
   --ease: 160ms ease-out;
   --ease-pop: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
+  /* 新增（v1.2 主菜单视觉）：仅追加，不改名不删除既有变量 */
+  --font-title-serif: 'Noto Serif SC', 'Source Han Serif SC', 'STZhongsong', 'SimSun', serif;
+  --glow-title: rgba(140, 170, 255, 0.14);
+
   /* 兼容别名：旧组件里仍在引用 --muted / --border，映射到新令牌 */
   --muted: var(--ink-dim);
   --border: var(--line);
