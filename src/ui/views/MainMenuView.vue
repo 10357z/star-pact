@@ -1,7 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useGameStore } from '../../state/store'
+import { displayScore, LEVELS } from '../../core/game'
 
 const store = useGameStore()
+
+const statusLine = computed(() => {
+  const progress = store.progress
+  const unlocked = progress.unlocked.length
+  const best = Object.values(progress.best)
+  const top = best.length === 0 ? 0 : Math.max(...best)
+  return `已解锁 ${unlocked} / ${LEVELS.length} 关 · 最高共鸣 ${displayScore(top)}`
+})
 </script>
 
 <template>
@@ -10,12 +20,15 @@ const store = useGameStore()
     <div class="content">
       <p class="eyebrow">ORIGINAL STRATEGY CARD GAME</p>
       <h1>星轨契约</h1>
+      <p class="status-line">{{ statusLine }}</p>
       <p class="subtitle">STAR PACT · 在夜空中连线，而非互相伤害</p>
       <div class="buttons">
-        <button class="primary-btn" type="button" @click="store.setRoute('levels')">开始观星</button>
-        <button class="ghost-btn" type="button" :disabled="!store.canContinue" @click="store.continueGame()">继续存档</button>
-        <button class="ghost-btn" type="button" @click="store.setRoute('score')">评分信息</button>
-        <button class="ghost-btn" type="button" @click="store.setRoute('settings')">设置</button>
+        <button class="primary-btn start-btn" type="button" @click="store.setRoute('levels')">开始观星</button>
+        <div class="secondary">
+          <button class="ghost-btn" type="button" :disabled="!store.canContinue" @click="store.continueGame()">继续存档</button>
+          <button class="ghost-btn" type="button" @click="store.setRoute('score')">评分信息</button>
+          <button class="ghost-btn" type="button" @click="store.setRoute('settings')">设置</button>
+        </div>
       </div>
       <div class="features">
         <span>FBM 星空着色器</span>
@@ -65,9 +78,15 @@ const store = useGameStore()
 h1 {
   margin: 10px 0 4px;
   font-size: clamp(46px, 9vw, 86px);
-  letter-spacing: 12px;
+  letter-spacing: 8px;
   font-weight: 300;
   text-shadow: 0 0 32px rgba(140, 200, 255, 0.5);
+}
+.status-line {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--cyan);
 }
 .subtitle {
   margin: 0 0 34px;
@@ -77,9 +96,21 @@ h1 {
 }
 .buttons {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.start-btn {
+  width: 240px;
+  font-size: 15px;
+}
+.secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.secondary .ghost-btn {
+  width: 180px;
 }
 .features {
   margin-top: 36px;
@@ -87,6 +118,7 @@ h1 {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+  opacity: 0.6;
 }
 .features span {
   padding: 5px 10px;
