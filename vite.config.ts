@@ -1,9 +1,9 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-// 相对路径 base：便于静态托管、微信小游戏 WebView 内嵌与 GitHub Pages
+// Gitee Pages 仓库站点路径：https://gitee.com/zp2006/star_pact
 export default defineConfig({
-  base: './',
+  base: '/star_pact/',
   plugins: [vue()],
   server: {
     host: '0.0.0.0',
