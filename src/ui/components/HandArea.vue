@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { getCardDef } from '../../data/cards'
 import { legalSpellTargets } from '../../core/rules'
+import { createStardustLayer, type StardustHandle } from '../stardust'
 import type { CardDef, CardInstance, Hue, PortMap } from '../../core/types'
 
 interface HandRow {
@@ -10,7 +11,6 @@ interface HandRow {
   readonly def: CardDef
   readonly disabled: boolean
   readonly label: string
-  /** 展示层派生字段，仅用于配色与图示，不参与任何规则计算 */
   readonly hueVar: string
   readonly ports: PortMap | null
   readonly lum: number
@@ -58,6 +58,47 @@ const rows = computed<HandRow[]>(() => {
 function isActive(uid: string): boolean {
   return store.selectedUid === uid || store.pendingSpellUid === uid
 }
+
+/* ===== 点击星尘粒子 ===== */
+const canvasRef = ref<HTMLCanvasElement | null>(null)
+let stardust: StardustHandle | null = null
+
+function onClickCard(event: MouseEvent, uid: string): void {
+  const canvas = canvasRef.value
+  if (canvas !== null && stardust !== null) {
+    const rect = canvas.getBoundingClientRect()
+    stardust.burst(event.clientX - rect.left, event.clientY - rect.top)
+  }
+  store.selectCard(uid)
+}
+
+function onResize(): void {
+  stardust?.resize()
+}
+
+onMounted(() => {
+  reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const canvas = canvasRef.value
+  if (canvas !== null) {
+    stardust = createStardustLayer(canvas)
+    stardust.setReduceMotion(reduce)
+  }
+  window.addEventListener('resize', onResize)
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motionQuery.addEventListener('change', onMotionChange)
+})
+
+let reduce = false
+let motionQuery: MediaQueryList | null = null
+function onMotionChange(event: MediaQueryListEvent): void {
+  stardust?.setReduceMotion(event.matches)
+}
+
+onBeforeUnmount(() => {
+  stardust?.destroy()
+  window.removeEventListener('resize', onResize)
+  motionQuery?.removeEventListener('change', onMotionChange)
+})
 </script>
 
 <template>
@@ -75,7 +116,8 @@ function isActive(uid: string): boolean {
         ]"
         :style="{ '--hue': row.hueVar }"
         :disabled="row.disabled"
-        @click="store.selectCard(row.card.uid)"
+        :aria-label="row.label"
+        @click="onClickCard($event, row.card.uid)"
       >
         <span class="hue-bar" aria-hidden="true" />
         <span class="card-name">{{ row.def.name }}</span>
@@ -104,12 +146,14 @@ function isActive(uid: string): boolean {
         </span>
       </button>
     </div>
+    <canvas ref="canvasRef" class="stardust-canvas" aria-hidden="true" />
   </div>
 </template>
 
 <style scoped>
 /* 手牌区外层为透明容器：不套 .panel，避免与卡牌自身边框形成双框 */
 .hand-area {
+  position: relative;
   padding: 10px 12px;
   background: transparent;
   border: none;
@@ -125,9 +169,26 @@ function isActive(uid: string): boolean {
 }
 .hand-list {
   display: flex;
-  gap: 8px;
+  gap: 12px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding: 4px 2px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(183, 156, 255, 0.35) transparent;
+}
+.hand-list::-webkit-scrollbar { height: 4px; }
+.hand-list::-webkit-scrollbar-thumb {
+  background: rgba(183, 156, 255, 0.35);
+  border-radius: 999px;
+}
+.hand-list::-webkit-scrollbar-track { background: transparent; }
+
+.stardust-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
 }
 
 .card {
@@ -138,14 +199,17 @@ function isActive(uid: string): boolean {
   width: 132px;
   height: 176px;
   padding: 14px 10px 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  background: linear-gradient(160deg, rgba(28, 42, 86, 0.95), rgba(10, 16, 38, 0.95));
+  border: 1px solid rgba(183, 156, 255, 0.34);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(26, 36, 78, 0.78), rgba(11, 16, 40, 0.86));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), 0 0 14px rgba(183, 156, 255, 0.1);
   color: var(--ink);
   text-align: left;
   overflow: hidden;
   transform-origin: center bottom;
-  transition: transform var(--ease), border-color var(--ease), box-shadow var(--ease);
+  transition: transform 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out, background 180ms ease-out;
 }
 
 .hue-bar {
@@ -154,15 +218,19 @@ function isActive(uid: string): boolean {
   top: 0;
   left: 0;
   right: 0;
-  height: 6px;
-  background: var(--hue);
+  height: 4px;
+  background: linear-gradient(90deg, transparent 0%, var(--hue) 45%, var(--hue) 55%, transparent 100%);
+  opacity: 0.75;
 }
 
 .card-name {
   display: block;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.2;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  text-shadow: 0 1px 6px rgba(5, 8, 24, 0.7);
 }
 
 .ports {
@@ -212,8 +280,8 @@ function isActive(uid: string): boolean {
 .card-desc {
   display: block;
   font-size: 10px;
-  line-height: 1.35;
-  color: var(--muted);
+  line-height: 1.4;
+  color: var(--ink-dim);
 }
 
 .card-foot {
@@ -229,9 +297,10 @@ function isActive(uid: string): boolean {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border: 1px solid var(--gold);
+  border: 1px solid rgba(255, 217, 138, 0.7);
   border-radius: 50%;
   background: rgba(10, 16, 38, 0.92);
+  box-shadow: 0 0 10px rgba(255, 217, 138, 0.14);
   color: var(--gold);
   font-size: 12px;
   font-weight: 700;
@@ -253,26 +322,29 @@ function isActive(uid: string): boolean {
 }
 
 .card:hover:not(.disabled):not(.active) {
-  transform: translateY(-8px) scale(1.03);
-  border-color: var(--hue);
-  box-shadow: 0 0 22px var(--hue);
+  transform: translateY(-10px) scale(1.03);
+  border-color: rgba(205, 186, 255, 0.85);
+  background: linear-gradient(160deg, rgba(36, 48, 96, 0.86), rgba(16, 22, 52, 0.9));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 26px rgba(183, 156, 255, 0.4);
+  z-index: 3;
 }
 
 .card.active {
-  border-color: var(--hue);
+  border-color: rgba(205, 186, 255, 0.95);
   outline: 1.5px solid var(--gold);
   outline-offset: 1px;
-  box-shadow: 0 0 22px var(--hue);
+  background: linear-gradient(160deg, rgba(46, 44, 104, 0.9), rgba(18, 20, 54, 0.94));
+  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 0 30px rgba(183, 156, 255, 0.5);
   animation: card-breathe 1.8s ease-in-out infinite;
   z-index: 2;
 }
 .card.active:hover {
-  transform: none;
+  transform: translateY(-4px) scale(1.01);
 }
 
 @keyframes card-breathe {
-  0%, 100% { box-shadow: 0 0 14px var(--hue); }
-  50% { box-shadow: 0 0 30px var(--hue); }
+  0%, 100% { box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 0 18px rgba(183, 156, 255, 0.38); }
+  50% { box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 0 36px rgba(183, 156, 255, 0.6); }
 }
 
 .card.disabled {
@@ -285,11 +357,14 @@ function isActive(uid: string): boolean {
 }
 
 .card.spell {
-  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
-  background: linear-gradient(160deg, rgba(58, 32, 86, 0.95), rgba(14, 12, 34, 0.95));
+  background: linear-gradient(160deg, rgba(50, 32, 88, 0.78), rgba(16, 13, 40, 0.86));
+}
+.card.spell:hover:not(.disabled):not(.active) {
+  background: linear-gradient(160deg, rgba(66, 42, 112, 0.86), rgba(22, 16, 52, 0.9));
 }
 
 @media (max-width: 640px) {
+  .hand-list { gap: 10px; }
   .card {
     flex-basis: 112px;
     width: 112px;
@@ -314,5 +389,13 @@ function isActive(uid: string): boolean {
   }
   .cost-badge { width: 22px; height: 22px; font-size: 12px; }
   .pip { width: 7px; height: 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: border-color 120ms linear, background 120ms linear; }
+  .card:hover:not(.disabled):not(.active) { transform: none; }
+  .card.active { animation: none; }
+  .card.active:hover { transform: none; }
+  .port { transition: none; }
 }
 </style>
