@@ -125,6 +125,13 @@ function burstAt(clientX: number, clientY: number): void {
 
 function onClickCard(event: MouseEvent, uid: string): void {
   burstAt(event.clientX, event.clientY)
+  // 再次点击已选中的牌 → 取消选中（纯 UI 交互，不调用 selectCard、不改规则）
+  if (isActive(uid)) {
+    if (store.selectedUid !== null) store.selectedUid = null
+    if (store.pendingSpellUid !== null) store.pendingSpellUid = null
+    store.message = '已取消选牌，可重新选择。'
+    return
+  }
   store.selectCard(uid)
 }
 
@@ -207,6 +214,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="gate-hand">
+    <!-- 星门底层星空纹理：与主菜单同素材，纯装饰、置于卡牌下层，不拦截点击 -->
+    <div class="gate-nebula" aria-hidden="true" />
     <div ref="anchorRef" class="gate-anchor" data-gate-anchor aria-hidden="true">
       <span class="anchor-arc" />
       <span class="anchor-core">✦</span>
@@ -297,6 +306,22 @@ onBeforeUnmount(() => {
   padding-top: 34px;
   /* 祖先 .hud 为 pointer-events:none，这里必须恢复，否则卡牌/按钮点击会被穿透 */
   pointer-events: auto;
+}
+
+/* ===== 星门底层星云纹理：与主菜单同素材，低透明度、边缘柔化，不遮挡卡面 ===== */
+.gate-nebula {
+  position: absolute;
+  left: -3%;
+  right: -3%;
+  top: 2px;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url('/assets/menu-nebula.png') center 58% / cover no-repeat;
+  opacity: 0.18;
+  border-radius: 46% 46% 20px 20px / 55% 55% 20px 20px;
+  -webkit-mask-image: radial-gradient(ellipse 76% 86% at 50% 62%, #000 34%, rgba(0, 0, 0, 0.6) 70%, transparent 100%);
+  mask-image: radial-gradient(ellipse 76% 86% at 50% 62%, #000 34%, rgba(0, 0, 0, 0.6) 70%, transparent 100%);
 }
 
 /* ===== 玩家星门锚点 ===== */
@@ -610,6 +635,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
   .gate-hand { padding-top: 30px; }
+  .gate-nebula { opacity: 0.13; }
   .gate-anchor { width: 240px; }
   .arc-stage { height: 178px; }
   .card-slot { width: 84px; height: 126px; margin: -63px 0 0 -42px; }
