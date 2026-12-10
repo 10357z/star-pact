@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
 .gate-hand {
   position: relative;
   width: 100%;
-  padding-top: 34px;
+  padding-top: 22px;
   /* 容器 itself 不拦截点击：星门手牌区与棋盘最后一排物理重叠，
      若整块 auto 会挡住最后一排格子的落子。仅卡牌与按钮自身恢复 auto。 */
   pointer-events: none;
@@ -373,16 +373,16 @@ onBeforeUnmount(() => {
 /* ===== 弧形牌阵 ===== */
 .arc-stage {
   position: relative;
-  height: 232px;
+  height: 172px;
   overflow: visible;
 }
 .card-slot {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 118px;
-  height: 162px;
-  margin: -81px 0 0 -59px;
+  width: 108px;
+  height: 142px;
+  margin: -71px 0 0 -54px;
   transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(var(--scale));
   transform-origin: center 78%;
   transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 240ms ease-out;
@@ -640,11 +640,12 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .gate-hand { padding-top: 30px; }
+  .gate-hand { padding-top: 18px; }
   .gate-nebula { opacity: 0.13; }
-  .gate-anchor { width: 240px; }
-  .arc-stage { height: 178px; }
-  .card-slot { width: 84px; height: 126px; margin: -63px 0 0 -42px; }
+  .gate-anchor { height: 38px; }
+  .gate-anchor .anchor-label { top: 18px; }
+  .arc-stage { height: 146px; }
+  .card-slot { width: 78px; height: 112px; margin: -56px 0 0 -39px; }
   .card-body { padding: 9px 7px 6px; }
   .sigil { font-size: 17px; }
   .card-name { font-size: 12px; }

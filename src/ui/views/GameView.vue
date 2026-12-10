@@ -17,8 +17,12 @@ const sideOpen = ref(false)
 
 <template>
   <div v-if="store.game !== null" class="game-view">
-    <StarBoard />
-    <BoardCellHints />
+    <!-- 棋盘舞台：canvas 与落点光圈共用同一宿主尺寸，自动等比投影与拾取。
+         底部预留高度让 4 行格子完整露出，不进入手牌区。Three.js 相机/场景不变。 -->
+    <div class="board-stage">
+      <StarBoard />
+      <BoardCellHints />
+    </div>
     <GateTrack />
 
     <!-- 窄屏折叠开关：展开后两侧面板位于资源条下方，不遮挡棋盘主体 -->
@@ -56,11 +60,30 @@ const sideOpen = ref(false)
   height: 100%;
   overflow: hidden;
 }
+.game-view {
+  /* 舞台底部预留 = 手牌区高度 + 间隙，4 行棋盘据此等比缩放到手牌区上方 */
+  --board-reserve: 224px;
+  /* 舞台外的深空兜底：与主菜单同一套材质，避免 canvas 缩小后露出纯色边 */
+  background:
+    linear-gradient(180deg, rgba(5, 8, 24, 0.35), rgba(16, 24, 58, 0.55) 72%, rgba(10, 16, 42, 0.7)),
+    url('/assets/menu-nebula.png') center 62% / cover no-repeat,
+    var(--bg-deep);
+}
 .empty {
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--ink-dim);
+}
+/* 棋盘舞台：只占视口上部，底部预留给星门手牌区。
+   StarBoard 的 canvas 与 BoardCellHints 都是 inset:0 填满本容器，
+   因此投影与拾取共用同一 rect，等比缩放且始终对齐，无需改 Three.js。 */
+.board-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--board-reserve, 224px);
 }
 .hud {
   position: absolute;
@@ -86,7 +109,7 @@ const sideOpen = ref(false)
 }
 .bottom {
   position: absolute;
-  bottom: 14px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
   width: min(920px, calc(100vw - 32px));
@@ -96,6 +119,7 @@ const sideOpen = ref(false)
 }
 
 @media (max-width: 768px) {
+  .game-view { --board-reserve: 194px; }
   .side-toggle {
     position: absolute;
     top: 82px;
