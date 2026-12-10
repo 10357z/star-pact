@@ -126,7 +126,9 @@ onBeforeUnmount(() => {
 .cell-hints {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  /* 高于 hud(3)：最后一排格子与星门手牌区物理重叠，需让光圈浮在手牌之上才可见。
+     仅视觉层，pointer-events:none 不拦截任何点击。 */
+  z-index: 4;
   pointer-events: none;
   overflow: hidden;
 }

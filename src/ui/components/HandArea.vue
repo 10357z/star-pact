@@ -304,7 +304,13 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   padding-top: 34px;
-  /* 祖先 .hud 为 pointer-events:none，这里必须恢复，否则卡牌/按钮点击会被穿透 */
+  /* 容器 itself 不拦截点击：星门手牌区与棋盘最后一排物理重叠，
+     若整块 auto 会挡住最后一排格子的落子。仅卡牌与按钮自身恢复 auto。 */
+  pointer-events: none;
+}
+/* 只有真正的交互元素接收点击，其余空隙透传给棋盘 */
+.gate-hand .card,
+.gate-hand .gate-btn {
   pointer-events: auto;
 }
 
