@@ -8,6 +8,7 @@ import { useGameStore } from '../../state/store'
 import { getCardDef } from '../../data/cards'
 import { legalSpellTargets } from '../../core/rules'
 import { createStardustLayer, type StardustHandle } from '../stardust'
+import CardDetail from './CardDetail.vue'
 import type { CardDef, CardInstance, Hue, PortMap } from '../../core/types'
 
 interface HandRow {
@@ -16,6 +17,7 @@ interface HandRow {
   readonly disabled: boolean
   readonly label: string
   readonly hueVar: string
+  readonly hue: Hue
   readonly ports: PortMap | null
   readonly lum: number
   readonly cost: number
@@ -61,6 +63,7 @@ const rows = computed<HandRow[]>(() => {
       disabled,
       label: def.kind === 'star' ? `${HUE_LABEL[def.hue]}星卡 ${def.name}，光度 ${def.lum}` : `星术 ${def.name}，费用 ${def.cost}`,
       hueVar: def.kind === 'star' ? HUE_VAR[def.hue] : 'var(--violet)',
+      hue: def.kind === 'star' ? def.hue : 'shade',
       ports: def.kind === 'star' ? def.ports : null,
       lum: def.kind === 'star' ? def.lum : 0,
       cost: def.kind === 'star' ? def.lum : def.cost,
@@ -71,6 +74,70 @@ const rows = computed<HandRow[]>(() => {
 
 function isActive(uid: string): boolean {
   return store.selectedUid === uid || store.pendingSpellUid === uid
+}
+
+/* ===== 卡牌详情弹窗：桌面悬停即显，移动端长按 420ms 显示 ===== */
+interface DetailAnchor {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+const detailRow = ref<HandRow | null>(null)
+const detailAnchor = ref<DetailAnchor | null>(null)
+let pressTimer: ReturnType<typeof setTimeout> | null = null
+let detailHideTimer: ReturnType<typeof setTimeout> | null = null
+let longPressFired = false
+
+function openDetail(row: HandRow, target: EventTarget | null): void {
+  if (detailHideTimer !== null) { clearTimeout(detailHideTimer); detailHideTimer = null }
+  const el = target instanceof HTMLElement ? target.closest<HTMLElement>('.card') : null
+  if (el === null) return
+  const r = el.getBoundingClientRect()
+  detailAnchor.value = { left: r.left, top: r.top, width: r.width, height: r.height }
+  detailRow.value = row
+}
+function closeDetail(immediate = false): void {
+  if (pressTimer !== null) { clearTimeout(pressTimer); pressTimer = null }
+  if (detailHideTimer !== null) { clearTimeout(detailHideTimer); detailHideTimer = null }
+  if (immediate) {
+    detailRow.value = null
+    detailAnchor.value = null
+  } else {
+    detailHideTimer = setTimeout(() => {
+      detailRow.value = null
+      detailAnchor.value = null
+      detailHideTimer = null
+    }, 180)
+  }
+}
+function onCardEnter(row: HandRow, event: MouseEvent): void {
+  // 仅桌面（支持 hover 的设备）响应悬停，避免触摸点击后残留弹窗。
+  if (!window.matchMedia('(hover: hover)').matches) return
+  openDetail(row, event.currentTarget)
+}
+function onCardPointerDown(row: HandRow, event: PointerEvent): void {
+  if (event.pointerType === 'mouse') return
+  // currentTarget 在事件回调结束后会被清空，必须同步捕获元素引用供定时器使用。
+  const cardEl = event.currentTarget
+  longPressFired = false
+  if (pressTimer !== null) clearTimeout(pressTimer)
+  pressTimer = setTimeout(() => {
+    longPressFired = true
+    openDetail(row, cardEl)
+  }, 420)
+}
+function onCardPointerUp(): void {
+  if (pressTimer !== null) { clearTimeout(pressTimer); pressTimer = null }
+  if (longPressFired) {
+    // 长按后自动收起，避免遮挡后续操作。
+    if (detailHideTimer !== null) clearTimeout(detailHideTimer)
+    detailHideTimer = setTimeout(() => {
+      detailRow.value = null
+      detailAnchor.value = null
+      detailHideTimer = null
+    }, 1400)
+  }
 }
 
 /* ===== 弧形排布：中间高、两侧低 ===== */
@@ -124,6 +191,11 @@ function burstAt(clientX: number, clientY: number): void {
 }
 
 function onClickCard(event: MouseEvent, uid: string): void {
+  // 移动端长按要求：长按已弹出详情，本次 click 不再执行选牌。
+  if (longPressFired) {
+    longPressFired = false
+    return
+  }
   burstAt(event.clientX, event.clientY)
   // 再次点击已选中的牌 → 取消选中（纯 UI 交互，不调用 selectCard、不改规则）
   if (isActive(uid)) {
@@ -207,6 +279,8 @@ onBeforeUnmount(() => {
   stardust?.destroy()
   if (redrawTimer !== null) clearTimeout(redrawTimer)
   if (guideTimer !== null) clearTimeout(guideTimer)
+  if (pressTimer !== null) clearTimeout(pressTimer)
+  if (detailHideTimer !== null) clearTimeout(detailHideTimer)
   window.removeEventListener('resize', onViewportResize)
   motionQuery?.removeEventListener('change', onMotionChange)
 })
@@ -240,6 +314,11 @@ onBeforeUnmount(() => {
           :data-active="isActive(row.card.uid) ? 'true' : 'false'"
           :disabled="row.disabled"
           :aria-label="row.label"
+          @mouseenter="onCardEnter(row, $event)"
+          @mouseleave="closeDetail()"
+          @pointerdown="onCardPointerDown(row, $event)"
+          @pointerup="onCardPointerUp()"
+          @pointercancel="onCardPointerUp()"
           @click="onClickCard($event, row.card.uid)"
         >
           <span class="card-edge" aria-hidden="true" />
@@ -297,6 +376,14 @@ onBeforeUnmount(() => {
     </div>
 
     <canvas ref="canvasRef" class="stardust-canvas" aria-hidden="true" />
+
+    <CardDetail
+      v-if="detailRow !== null && detailAnchor !== null"
+      :def="detailRow.def"
+      :anchor="detailAnchor"
+      :hue-var="detailRow.hueVar"
+      :hue="detailRow.hue"
+    />
   </div>
 </template>
 

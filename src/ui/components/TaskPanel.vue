@@ -1,10 +1,44 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGameStore } from '../../state/store'
 import { getTask } from '../../core/tasks'
+import { createStardustLayer, type StardustHandle } from '../stardust'
 import type { SpellTarget } from '../../core/types'
 
 const store = useGameStore()
+
+/** v1.8 任务完成星爆：只读 completed 变化，纯表现层，不写 store。 */
+interface Burst {
+  readonly id: number
+  readonly key: string
+  readonly taskId: string
+}
+const bursts = ref<Burst[]>([])
+const burstCanvas = ref<HTMLCanvasElement | null>(null)
+let fx: StardustHandle | null = null
+let reduce = false
+let motionQuery: MediaQueryList | null = null
+let seq = 0
+let knownDone: Set<string> = new Set()
+
+function fxPoint(x: number, y: number): { x: number; y: number } {
+  const rect = burstCanvas.value?.getBoundingClientRect()
+  return { x: x - (rect?.left ?? 0), y: y - (rect?.top ?? 0) }
+}
+
+function popBurst(taskId: string): void {
+  const item = document.querySelector<HTMLElement>(`[data-task-id="${taskId}"]`)
+  if (item === null) return
+  const r = item.getBoundingClientRect()
+  const p = fxPoint(r.left + 14, r.top + 9)
+  if (!reduce) fx?.burst(p.x, p.y, '255, 217, 138', 16)
+  const id = ++seq
+  const key = `${taskId}-${id}`
+  bursts.value.push({ id, key, taskId })
+  window.setTimeout(() => {
+    bursts.value = bursts.value.filter((b) => b.id !== id)
+  }, 620)
+}
 
 const tasks = computed(() => {
   const state = store.game
@@ -28,6 +62,42 @@ function targetLabel(target: SpellTarget): string {
   if (target.hue !== undefined) parts.push(`色相 ${target.hue}`)
   return parts.join(' · ')
 }
+
+function hasBurst(taskId: string): boolean {
+  return bursts.value.some((b) => b.taskId === taskId)
+}
+
+watch(
+  () => store.game?.player.completed.join('|') ?? '',
+  () => {
+    const done = new Set(store.game?.player.completed ?? [])
+    // 首次进入/换关只记录基线，避免把已完成的任务全部误触发一遍。
+    const fresh = [...done].filter((id) => !knownDone.has(id))
+    knownDone = new Set(done)
+    for (const id of fresh) popBurst(id)
+  },
+)
+
+function onMotionChange(event: MediaQueryListEvent): void {
+  reduce = event.matches
+  fx?.setReduceMotion(reduce)
+}
+
+onMounted(() => {
+  reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  knownDone = new Set(store.game?.player.completed ?? [])
+  if (burstCanvas.value !== null) {
+    fx = createStardustLayer(burstCanvas.value)
+    fx.setReduceMotion(reduce)
+  }
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motionQuery.addEventListener('change', onMotionChange)
+})
+
+onBeforeUnmount(() => {
+  fx?.destroy()
+  motionQuery?.removeEventListener('change', onMotionChange)
+})
 </script>
 
 <template>
@@ -37,14 +107,19 @@ function targetLabel(target: SpellTarget): string {
       <span class="progress">{{ doneCount }} / {{ tasks.length }}</span>
     </div>
     <ul class="task-list">
-      <li v-for="task in tasks" :key="task.id" class="task" :class="{ done: task.done }">
+      <li v-for="task in tasks" :key="task.id" :data-task-id="task.id" class="task" :class="{ done: task.done }">
         <span class="check" aria-hidden="true">{{ task.done ? '✦' : '' }}</span>
         <span class="task-text">
           <strong>{{ task.title }}</strong>
           <small>{{ task.detail }}</small>
         </span>
+        <span v-if="hasBurst(task.id)" class="task-burst" aria-hidden="true">
+          <i class="burst-ring" />
+          <i class="burst-star">✦</i>
+        </span>
       </li>
     </ul>
+    <canvas ref="burstCanvas" class="task-burst-canvas" aria-hidden="true" />
 
     <div v-if="targets.length > 0" class="targets">
       <div class="targets-title">星术目标</div>
@@ -66,6 +141,7 @@ function targetLabel(target: SpellTarget): string {
 
 <style scoped>
 .task-panel {
+  position: relative;
   width: 208px;
   padding: 12px 14px;
   pointer-events: auto;
@@ -104,6 +180,7 @@ function targetLabel(target: SpellTarget): string {
   gap: 12px;
 }
 .task {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 9px;
@@ -129,6 +206,63 @@ function targetLabel(target: SpellTarget): string {
   font-size: 17px;
   text-shadow: 0 0 8px rgba(255, 217, 138, 0.9), 0 0 16px rgba(255, 217, 138, 0.55);
   transform: rotate(-12deg);
+  animation: check-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes check-rise {
+  0% { transform: translateY(5px) rotate(-24deg) scale(0.6); opacity: 0; }
+  60% { transform: translateY(-2px) rotate(-8deg) scale(1.15); opacity: 1; }
+  100% { transform: translateY(0) rotate(-12deg) scale(1); opacity: 1; }
+}
+
+/* v1.8 任务完成星爆：环形冲击波 + 金色星标弹出，克制不打断节奏 */
+.task-burst {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  z-index: 3;
+}
+.burst-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 1.5px solid rgba(255, 217, 138, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 12px rgba(255, 217, 138, 0.5), inset 0 0 8px rgba(255, 217, 138, 0.25);
+  animation: burst-ring 520ms ease-out forwards;
+}
+.burst-star {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 12px;
+  font-style: normal;
+  color: #ffe6a8;
+  text-shadow: 0 0 8px rgba(255, 217, 138, 0.95);
+  animation: burst-star 520ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes burst-ring {
+  from { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+  35% { opacity: 0.95; }
+  to { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+@keyframes burst-star {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: translate(-50%, -160%) scale(1.1); opacity: 0; }
+}
+.task-burst-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
 }
 .task-text {
   display: flex;
@@ -193,5 +327,7 @@ function targetLabel(target: SpellTarget): string {
 @media (prefers-reduced-motion: reduce) {
   .task-panel { animation: none; }
   .check, .target-btn { transition: none; }
+  .task.done .check { animation: none; transform: rotate(-12deg); }
+  .burst-ring, .burst-star { animation: none; opacity: 0; }
 }
 </style>
