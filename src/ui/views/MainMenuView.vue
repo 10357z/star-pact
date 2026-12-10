@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { LEVELS } from '../../core/game'
 import { loadGame } from '../../state/persist'
@@ -47,6 +47,7 @@ const menuItems = computed<MenuItem[]>(() => {
 
 const selectedIndex = ref(-1)
 const activeModal = ref<ModalKey | null>(null)
+const modalPanel = ref<HTMLElement | null>(null)
 let actionTimer = 0
 
 function runAction(item: MenuItem): void {
@@ -54,7 +55,34 @@ function runAction(item: MenuItem): void {
   else if (item.key === 'start') store.setRoute('levels')
   else if (item.key === 'settings') store.setRoute('settings')
   else if (item.key === 'score') store.setRoute('score')
-  else if (item.modal !== null) activeModal.value = item.modal
+  else if (item.modal !== null) openModal(item.modal)
+}
+
+/* ===== 弹层焦点锁定：打开时聚焦关闭按钮，Tab 循环限制在面板内，关闭后归还焦点 ===== */
+function openModal(key: ModalKey): void {
+  activeModal.value = key
+  void nextTick(() => {
+    modalPanel.value?.querySelector<HTMLElement>('.modal-close')?.focus()
+  })
+}
+
+function focusableInPanel(): HTMLElement[] {
+  const panel = modalPanel.value
+  if (panel === null) return []
+  return Array.from(panel.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])'))
+    .filter((el) => !el.hasAttribute('disabled'))
+}
+
+function closeModal(): void {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  activeModal.value = null
+  void nextTick(() => {
+    // 焦点归还原菜单项；若原节点已卸载则回退到第一个导航按钮。
+    const target = opener !== null && opener.isConnected
+      ? opener
+      : document.querySelector<HTMLElement>('.nav-item')
+    target?.focus()
+  })
 }
 
 function trigger(index: number, event?: MouseEvent): void {
@@ -71,16 +99,25 @@ function trigger(index: number, event?: MouseEvent): void {
   }
 }
 
-function closeModal(): void {
-  activeModal.value = null
-}
-
 /* ===== 键盘导航：↑↓ 选择，Enter 确认，ESC 关闭弹层 ===== */
 function onKeydown(event: KeyboardEvent): void {
   if (activeModal.value !== null) {
     if (event.key === 'Escape') {
       event.preventDefault()
       closeModal()
+    } else if (event.key === 'Tab') {
+      const items = focusableInPanel()
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement
+      if (event.shiftKey && active === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     return
   }
@@ -356,7 +393,7 @@ onBeforeUnmount(() => {
     </nav>
 
     <footer class="bottom">
-      <p class="version">v1.3 · 键盘 ↑↓ 选择 / Enter 确认</p>
+      <p class="version">v2.0 · 键盘 ↑↓ 选择 / Enter 确认</p>
     </footer>
 
     <div
@@ -364,21 +401,43 @@ onBeforeUnmount(() => {
       class="modal-mask"
       @click.self="closeModal"
     >
-      <section class="modal-panel glass-btn" role="dialog" aria-modal="true">
+      <section ref="modalPanel" class="modal-panel glass-btn" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <template v-if="activeModal === 'howto'">
-          <h2 class="modal-title">玩法说明</h2>
-          <ol class="rules">
-            <li>每回合可执行一次行动：放置一枚星卡，或施展一张星术。</li>
-            <li>相同颜色的星卡相邻会连成连通块，块越大共鸣值越高。</li>
-            <li>两张及以上的同色连通块触发共鸣翻倍，单张星块不触发。</li>
-            <li>先在关卡中达成星契目标的一方获胜。</li>
-          </ol>
+          <h2 id="modal-title" class="modal-title">玩法说明</h2>
+          <div class="rules">
+            <section class="rule-sec">
+              <h3>回合与行动</h3>
+              <p>每回合可执行 1 次主行动（放置一枚星卡）+ 1 次可选星术行动，另有 1 次免费的弃牌重抽。完成后结束回合，双方轮流观星。</p>
+            </section>
+            <section class="rule-sec">
+              <h3>星尘经济</h3>
+              <p>星尘是唯一资源：开局 3，每回合 +2，上限 8，可跨回合累积。星卡费用等于光度（1~3），星术各有费用；无生命值、不互相攻击。</p>
+            </section>
+            <section class="rule-sec">
+              <h3>接口连通</h3>
+              <p>每张星卡有上下左右四个接口。只有相邻两枚星卡朝向彼此的接口都开启时才连通，同色或异色都可相连，形成连通块。</p>
+            </section>
+            <section class="rule-sec">
+              <h3>共鸣计分</h3>
+              <p>连通块得分 = 光度总和 ×(1 + 0.5×(星数−1))，全同色再翻倍。本次收益为新块减旧块，累加为共鸣值（最低为 0）。大块、同色、高光度最优。</p>
+            </section>
+            <section class="rule-sec">
+              <h3>星术五类</h3>
+              <p>折射改色相、牵引移位、辉耀提升光度、封锁空格两回合、星桥开启接口。无合法目标时星术不可打出，也不消耗行动。</p>
+            </section>
+            <section class="rule-sec">
+              <h3>胜负条件</h3>
+              <p>率先完成本关规定的全部星契任务即获胜；回合耗尽则比共鸣值，同分比任务数，仍相同为平局。达成目标解锁下一关。</p>
+            </section>
+          </div>
         </template>
         <template v-else>
-          <h2 class="modal-title">关于</h2>
-          <p class="about-line">星轨契约 · Star Pact</p>
-          <p class="about-line">Vue 3 + TypeScript + WebGL / Canvas</p>
+          <h2 id="modal-title" class="modal-title">关于</h2>
+          <p class="about-line about-brand">星轨契约 · Star Pact</p>
+          <p class="about-line">版本：v2.0</p>
+          <p class="about-line">技术栈：Vue 3 + TypeScript + Vite + Three.js（WebGL / GLSL）</p>
           <p class="about-line">源码：gitee.com/zp2006/star_pact</p>
+          <p class="about-line about-note">原创策略卡牌课程作业。以连线成座、共鸣计分代替传统掉血对战，探索「合作式竞逐」的星空美学。</p>
           <button
             class="about-link"
             type="button"
@@ -689,10 +748,19 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: blur(6px);
 }
 .modal-panel {
-  width: min(440px, 92vw);
+  width: min(520px, 92vw);
+  max-height: min(84vh, 720px);
+  overflow-y: auto;
   border-radius: 18px;
   padding: 28px 30px;
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55), 0 0 36px rgba(183, 156, 255, 0.16);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(183, 156, 255, 0.4) transparent;
+}
+.modal-panel::-webkit-scrollbar { width: 6px; }
+.modal-panel::-webkit-scrollbar-thumb {
+  background: rgba(183, 156, 255, 0.4);
+  border-radius: 3px;
 }
 .modal-title {
   margin: 0 0 18px;
@@ -704,16 +772,47 @@ onBeforeUnmount(() => {
 }
 .rules {
   margin: 0;
-  padding-left: 20px;
-  color: var(--ink-subtitle);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rule-sec {
+  padding-left: 13px;
+  border-left: 2px solid rgba(183, 156, 255, 0.45);
+}
+.rule-sec h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-title-serif);
   font-size: 14px;
-  line-height: 1.9;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+}
+.rule-sec p {
+  margin: 0;
+  color: var(--ink-subtitle);
+  font-size: 12.5px;
+  line-height: 1.75;
 }
 .about-line {
   margin: 0 0 8px;
   color: var(--ink-subtitle);
   font-size: 14px;
   line-height: 1.7;
+}
+.about-brand {
+  font-family: var(--font-title-serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.about-note {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(183, 156, 255, 0.2);
+  color: var(--ink-dim);
+  font-size: 12.5px;
+  line-height: 1.8;
 }
 .about-link {
   display: inline-block;
