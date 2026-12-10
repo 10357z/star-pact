@@ -542,6 +542,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 50%;
   top: 46%;
+  z-index: 1;
   width: min(38vw, 420px);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
@@ -555,6 +556,8 @@ onBeforeUnmount(() => {
   object-fit: contain;
   opacity: 0.62;
   mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(closest-side, #000 88%, rgba(0, 0, 0, 0.45) 96%, transparent 103%);
+  mask-image: radial-gradient(closest-side, #000 88%, rgba(0, 0, 0, 0.45) 96%, transparent 103%);
   animation: relic-spin 180s linear infinite, relic-float 12s ease-in-out infinite alternate;
 }
 .relic-rings {
