@@ -13,6 +13,9 @@ import ResultModal from '../components/ResultModal.vue'
 import FeedbackLayer from '../components/FeedbackLayer.vue'
 import TurnAtmosphere from '../components/TurnAtmosphere.vue'
 import ResonanceFx from '../components/ResonanceFx.vue'
+import TurnHint from '../components/TurnHint.vue'
+import TutorialGuide from '../components/TutorialGuide.vue'
+import HighlightFx from '../components/HighlightFx.vue'
 
 const store = useGameStore()
 /** 窄屏侧栏折叠状态（≤768px 时两侧面板收进可展开区） */
@@ -30,6 +33,7 @@ const sideOpen = ref(false)
     </div>
     <FeedbackLayer />
     <ResonanceFx />
+    <HighlightFx />
     <TurnAtmosphere />
     <GateTrack />
 
@@ -44,6 +48,7 @@ const sideOpen = ref(false)
     <div class="hud">
       <div class="top">
         <ResourceBar />
+        <div class="turn-hint-slot"><TurnHint /></div>
       </div>
       <div class="left" :class="{ open: sideOpen }">
         <ScoreBoard />
@@ -56,6 +61,7 @@ const sideOpen = ref(false)
       </div>
     </div>
     <ResultModal />
+    <TutorialGuide />
   </div>
   <div v-else class="empty">尚未开始对局</div>
 </template>
@@ -104,6 +110,11 @@ const sideOpen = ref(false)
   top: 16px;
   left: 16px;
   right: 16px;
+}
+/* v3.0 回合提示条：贴在资源条下方居中，不遮挡棋盘主体 */
+.turn-hint-slot {
+  display: flex;
+  justify-content: center;
 }
 .left {
   position: absolute;

@@ -3,6 +3,7 @@ import type { GameState } from '../core/types'
 const SAVE_KEY = 'star-pact.save.v1'
 const PROGRESS_KEY = 'star-pact.progress.v1'
 const SETTINGS_KEY = 'star-pact.settings.v1'
+const TUTORIAL_KEY = 'star-pact.tutorial.v1'
 const SAVE_VERSION = 1
 
 export interface Progress {
@@ -95,4 +96,21 @@ export function loadSettings(): Settings {
 
 export function saveSettings(settings: Settings): void {
   writeJson(SETTINGS_KEY, settings)
+}
+
+/** 新手引导是否已完成（与设置分离，重置进度时可独立处理）。 */
+export function isTutorialDone(): boolean {
+  return readJson<{ done: boolean }>(TUTORIAL_KEY)?.done === true
+}
+
+export function setTutorialDone(): void {
+  writeJson(TUTORIAL_KEY, { done: true })
+}
+
+export function clearTutorialDone(): void {
+  try {
+    localStorage.removeItem(TUTORIAL_KEY)
+  } catch {
+    // 存储不可用时静默降级
+  }
 }

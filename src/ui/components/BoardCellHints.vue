@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { canPlace, legalSpellTargets } from '../../core/rules'
 import { getCardDef } from '../../data/cards'
+import { bestPlacementKeys } from '../placementPreview'
 import type { GameState, Hue } from '../../core/types'
 
 const store = useGameStore()
@@ -29,6 +30,7 @@ interface Hint {
   readonly radius: number
   readonly tone: 'place' | 'spell' | 'dim'
   readonly hue: Hue | null
+  readonly best: boolean
 }
 
 function project(row: number, col: number, size: number, w: number, h: number): { x: number; y: number; radius: number } {
@@ -61,11 +63,20 @@ const hints = computed<Hint[]>(() => {
     const inst = state.player.hand.find((card) => card.uid === starUid)
     const def = inst === undefined ? null : getCardDef(inst.defId)
     const hue: Hue = def !== null && def.kind === 'star' ? def.hue : 'dawn'
+    const best = bestPlacementKeys(state, starUid)
     for (let r = 0; r < size; r += 1) {
       for (let c = 0; c < size; c += 1) {
         if (!canPlace(state, 'player', starUid, r, c)) continue
         const p = project(r, c, size, w, h)
-        result.push({ key: `p-${r}-${c}`, x: p.x, y: p.y, radius: p.radius, tone: 'place', hue })
+        result.push({
+          key: `p-${r}-${c}`,
+          x: p.x,
+          y: p.y,
+          radius: p.radius,
+          tone: 'place',
+          hue,
+          best: best.has(`${r}-${c}`),
+        })
       }
     }
     return result
@@ -87,6 +98,7 @@ const hints = computed<Hint[]>(() => {
         radius: p.radius,
         tone: ok ? 'spell' : 'dim',
         hue: null,
+        best: false,
       })
     }
   }
@@ -117,7 +129,7 @@ onBeforeUnmount(() => {
       v-for="hint in hints"
       :key="hint.key"
       class="hint"
-      :class="[hint.tone, hint.hue ?? '']"
+      :class="[hint.tone, hint.hue ?? '', { best: hint.best }]"
       :style="{
         left: `${hint.x}px`,
         top: `${hint.y}px`,
@@ -157,6 +169,24 @@ onBeforeUnmount(() => {
 .hint.place.dawn { --hc: 255, 217, 138; --hc-core: 255, 236, 190; }
 .hint.place.tide { --hc: 127, 232, 224; --hc-core: 214, 255, 252; }
 .hint.place.shade { --hc: 183, 156, 255; --hc-core: 226, 214, 255; }
+/* v3.0 高收益落点：在原有色系光圈之上叠加金色双层外环 + 角标，不改原 place 样式 */
+.hint.place.best {
+  border-color: rgba(255, 217, 138, 0.95);
+  box-shadow:
+    inset 0 0 14px rgba(255, 217, 138, 0.28),
+    0 0 0 3px rgba(255, 217, 138, 0.34),
+    0 0 24px rgba(255, 217, 138, 0.55);
+}
+.hint.place.best::after {
+  content: '✦';
+  position: absolute;
+  top: -9px;
+  right: -7px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--gold);
+  text-shadow: 0 0 10px rgba(255, 217, 138, 0.85);
+}
 /* 星术合法目标：青色脉动辉光 */
 .hint.spell {
   --hc: 127, 232, 224;

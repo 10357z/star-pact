@@ -26,13 +26,16 @@ function phaseNow(state: GameState): Phase {
 }
 import {
   clearSave,
+  clearTutorialDone,
   hasSave,
+  isTutorialDone,
   loadGame,
   loadProgress,
   loadSettings,
   saveGame,
   saveProgress,
   saveSettings,
+  setTutorialDone,
   type Progress,
   type Settings,
 } from './persist'
@@ -50,6 +53,10 @@ export const useGameStore = defineStore('game', () => {
   const lastDelta = ref(0)
   const progress = ref<Progress>(loadProgress())
   const settings = ref<Settings>(loadSettings())
+  /** v3.0 新手引导：完成标记 + 自动展示闸门 + 手动重开请求计数。 */
+  const tutorialDone = ref(isTutorialDone())
+  const tutorialAutoShown = ref(false)
+  const tutorialRequest = ref(0)
 
   const level = computed(() => (game.value === null ? null : getLevel(game.value.levelId)))
   const playerScore = computed(() => (game.value === null ? '0' : displayScore(game.value.player.resonance2)))
@@ -290,6 +297,9 @@ export const useGameStore = defineStore('game', () => {
 
   function resetAll(): void {
     clearSave()
+    clearTutorialDone()
+    tutorialDone.value = false
+    tutorialAutoShown.value = false
     progress.value = { unlocked: ['level-1'], best: {} }
     saveProgress(progress.value)
     game.value = null
@@ -307,6 +317,22 @@ export const useGameStore = defineStore('game', () => {
     saveSettings(settings.value)
   }
 
+  function completeTutorial(): void {
+    setTutorialDone()
+    tutorialDone.value = true
+  }
+
+  function requestTutorial(): void {
+    tutorialRequest.value += 1
+  }
+
+  function resetTutorial(): void {
+    clearTutorialDone()
+    tutorialDone.value = false
+    tutorialAutoShown.value = false
+    tutorialRequest.value += 1
+  }
+
   return {
     route,
     game,
@@ -318,6 +344,9 @@ export const useGameStore = defineStore('game', () => {
     lastDelta,
     progress,
     settings,
+    tutorialDone,
+    tutorialAutoShown,
+    tutorialRequest,
     level,
     playerScore,
     aiScore,
@@ -337,6 +366,9 @@ export const useGameStore = defineStore('game', () => {
     resetAll,
     setQuality,
     toggleSound,
+    completeTutorial,
+    requestTutorial,
+    resetTutorial,
     simulateDebug,
   }
 })
