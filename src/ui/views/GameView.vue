@@ -3,6 +3,7 @@ import { useGameStore } from '../../state/store'
 import StarBoard from '../components/StarBoard.vue'
 import ResourceBar from '../components/ResourceBar.vue'
 import HandArea from '../components/HandArea.vue'
+import GateTrack from '../components/GateTrack.vue'
 import TaskPanel from '../components/TaskPanel.vue'
 import ScoreBoard from '../components/ScoreBoard.vue'
 import ResultModal from '../components/ResultModal.vue'
@@ -13,6 +14,7 @@ const store = useGameStore()
 <template>
   <div v-if="store.game !== null" class="game-view">
     <StarBoard />
+    <GateTrack />
     <div class="hud">
       <div class="top">
         <ResourceBar />
@@ -50,6 +52,7 @@ const store = useGameStore()
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 3;
 }
 /* 顶部资源条通栏：左右各留 16px，高度 56px 由 ResourceBar 自身控制 */
 .top {
@@ -70,10 +73,10 @@ const store = useGameStore()
 }
 .bottom {
   position: absolute;
-  bottom: 16px;
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(820px, calc(100vw - 32px));
+  width: min(920px, calc(100vw - 32px));
 }
 @media (max-width: 900px) {
   .left {

@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+/**
+ * v1.5 星门手牌区：卡牌沿上拱星轨弧排布，选中牌归弧心并向棋盘发射星轨连线（见 GateTrack）。
+ * 重做为纯 UI 表现层，复用原有 store 交互与规则判定，不写 core / render / state / persist。
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { getCardDef } from '../../data/cards'
 import { legalSpellTargets } from '../../core/rules'
@@ -21,6 +25,16 @@ const HUE_VAR: Readonly<Record<Hue, string>> = {
   dawn: 'var(--gold)',
   tide: 'var(--cyan)',
   shade: 'var(--violet)',
+}
+const HUE_LABEL: Readonly<Record<Hue, string>> = {
+  dawn: '曦光',
+  tide: '潮汐',
+  shade: '幽影',
+}
+const HUE_SIGIL: Readonly<Record<Hue, string>> = {
+  dawn: '☀',
+  tide: '≋',
+  shade: '☾',
 }
 
 const store = useGameStore()
@@ -45,7 +59,7 @@ const rows = computed<HandRow[]>(() => {
       card,
       def,
       disabled,
-      label: def.kind === 'star' ? `光度 ${def.lum} · 费用 ${def.lum}` : `星术 · 费用 ${def.cost}`,
+      label: def.kind === 'star' ? `${HUE_LABEL[def.hue]}星卡 ${def.name}，光度 ${def.lum}` : `星术 ${def.name}，费用 ${def.cost}`,
       hueVar: def.kind === 'star' ? HUE_VAR[def.hue] : 'var(--violet)',
       ports: def.kind === 'star' ? def.ports : null,
       lum: def.kind === 'star' ? def.lum : 0,
@@ -59,21 +73,115 @@ function isActive(uid: string): boolean {
   return store.selectedUid === uid || store.pendingSpellUid === uid
 }
 
-/* ===== 点击星尘粒子 ===== */
+/* ===== 弧形排布：中间高、两侧低 ===== */
+const viewportW = ref(typeof window === 'undefined' ? 1280 : window.innerWidth)
+function onViewportResize(): void {
+  viewportW.value = window.innerWidth
+  stardust?.resize()
+}
+
+function cardStyle(row: HandRow, index: number): Record<string, string> {
+  const count = rows.value.length
+  const mid = (count - 1) / 2
+  const off = index - mid
+  const narrow = viewportW.value < 640
+  const spacing = narrow ? 76 : 132
+  const rise = narrow ? 7 : 14
+  const active = isActive(row.card.uid)
+  const tx = active ? 0 : off * spacing
+  const ty = active ? -12 : off * off * rise
+  const rot = active ? 0 : off * 4
+  const scale = active ? 1.16 : 1
+  return {
+    '--tx': `${tx}px`,
+    '--ty': `${ty}px`,
+    '--rot': `${rot}deg`,
+    '--scale': `${scale}`,
+    '--hue': row.hueVar,
+    '--delay': `${index * 70}ms`,
+  }
+}
+
+function typeLabel(row: HandRow): string {
+  return row.def.kind === 'star' ? HUE_LABEL[row.def.hue] : '星术'
+}
+function sigilOf(row: HandRow): string {
+  return row.def.kind === 'star' ? HUE_SIGIL[row.def.hue] : '✧'
+}
+
+/* ===== 点击星尘粒子（复用公共工具） ===== */
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+const anchorRef = ref<HTMLElement | null>(null)
 let stardust: StardustHandle | null = null
+let reduce = false
+let motionQuery: MediaQueryList | null = null
+
+function burstAt(clientX: number, clientY: number): void {
+  const canvas = canvasRef.value
+  if (canvas === null || stardust === null) return
+  const rect = canvas.getBoundingClientRect()
+  stardust.burst(clientX - rect.left, clientY - rect.top)
+}
 
 function onClickCard(event: MouseEvent, uid: string): void {
-  const canvas = canvasRef.value
-  if (canvas !== null && stardust !== null) {
-    const rect = canvas.getBoundingClientRect()
-    stardust.burst(event.clientX - rect.left, event.clientY - rect.top)
-  }
+  burstAt(event.clientX, event.clientY)
   store.selectCard(uid)
 }
 
-function onResize(): void {
-  stardust?.resize()
+/* ===== 星轨重抽 ===== */
+const redrawing = ref(false)
+let redrawTimer: ReturnType<typeof setTimeout> | null = null
+
+function burstAnchor(): void {
+  const anchor = anchorRef.value
+  if (anchor === null) return
+  const rect = anchor.getBoundingClientRect()
+  burstAt(rect.left + rect.width / 2, rect.top + rect.height / 2)
+}
+
+function onRedraw(): void {
+  if (!canRedraw.value || redrawing.value) return
+  redrawing.value = true
+  burstAnchor()
+  const delay = reduce ? 0 : 260
+  redrawTimer = window.setTimeout(() => {
+    void nextTick(() => {
+      store.swapSelected()
+      redrawing.value = false
+    })
+  }, delay)
+}
+
+/* ===== 底部操作按钮 ===== */
+const canRedraw = computed(() => {
+  const g = store.game
+  if (g === null || store.thinking || g.phase !== 'player' || g.swapUsed) return false
+  return store.selectedUid !== null || store.pendingSpellUid !== null
+})
+const canSpell = computed(() => {
+  const g = store.game
+  if (g === null || store.thinking || g.phase !== 'player' || g.spellUsed) return false
+  return rows.value.some((r) => r.def.kind === 'spell' && !r.disabled)
+})
+const canEnd = computed(() => {
+  const g = store.game
+  return g !== null && !store.thinking && g.phase === 'player'
+})
+
+const spellGuide = ref(false)
+let guideTimer: ReturnType<typeof setTimeout> | null = null
+function onSpellGuide(): void {
+  if (!canSpell.value) return
+  spellGuide.value = !spellGuide.value
+  if (guideTimer !== null) clearTimeout(guideTimer)
+  if (spellGuide.value) guideTimer = window.setTimeout(() => { spellGuide.value = false }, 3200)
+}
+function guided(row: HandRow): boolean {
+  return spellGuide.value && row.def.kind === 'spell' && !row.disabled
+}
+
+function onMotionChange(event: MediaQueryListEvent): void {
+  stardust?.setReduceMotion(event.matches)
 }
 
 onMounted(() => {
@@ -83,171 +191,285 @@ onMounted(() => {
     stardust = createStardustLayer(canvas)
     stardust.setReduceMotion(reduce)
   }
-  window.addEventListener('resize', onResize)
+  window.addEventListener('resize', onViewportResize)
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   motionQuery.addEventListener('change', onMotionChange)
 })
 
-let reduce = false
-let motionQuery: MediaQueryList | null = null
-function onMotionChange(event: MediaQueryListEvent): void {
-  stardust?.setReduceMotion(event.matches)
-}
-
 onBeforeUnmount(() => {
   stardust?.destroy()
-  window.removeEventListener('resize', onResize)
+  if (redrawTimer !== null) clearTimeout(redrawTimer)
+  if (guideTimer !== null) clearTimeout(guideTimer)
+  window.removeEventListener('resize', onViewportResize)
   motionQuery?.removeEventListener('change', onMotionChange)
 })
 </script>
 
 <template>
-  <div class="hand-area">
-    <div class="hand-title">手牌（{{ rows.length }}/5）</div>
-    <div class="hand-list">
-      <button
-        v-for="row in rows"
-        :key="row.card.uid"
-        type="button"
-        class="card"
-        :class="[
-          row.def.kind,
-          { active: isActive(row.card.uid), disabled: row.disabled },
-        ]"
-        :style="{ '--hue': row.hueVar }"
-        :disabled="row.disabled"
-        :aria-label="row.label"
-        @click="onClickCard($event, row.card.uid)"
-      >
-        <span class="hue-bar" aria-hidden="true" />
-        <span class="card-name">{{ row.def.name }}</span>
-
-        <span v-if="row.ports !== null" class="ports" aria-label="接口方向">
-          <i class="port up" :class="{ open: row.ports.up }" aria-hidden="true">↑</i>
-          <i class="port left" :class="{ open: row.ports.left }" aria-hidden="true">←</i>
-          <i class="core" aria-hidden="true">✦</i>
-          <i class="port right" :class="{ open: row.ports.right }" aria-hidden="true">→</i>
-          <i class="port down" :class="{ open: row.ports.down }" aria-hidden="true">↓</i>
-        </span>
-        <span v-else class="spell-glyph" aria-hidden="true">✧</span>
-
-        <span class="card-desc">{{ row.def.desc }}</span>
-
-        <span class="card-foot">
-          <span class="cost-badge">{{ row.cost }}</span>
-          <span class="lum-dots" aria-hidden="true">
-            <i
-              v-for="n in 3"
-              :key="n"
-              class="pip"
-              :class="{ filled: n <= row.lum }"
-            />
-          </span>
-        </span>
-      </button>
+  <div class="gate-hand">
+    <div ref="anchorRef" class="gate-anchor" data-gate-anchor aria-hidden="true">
+      <span class="anchor-arc" />
+      <span class="anchor-core">✦</span>
+      <span class="anchor-label">玩家星门</span>
     </div>
+
+    <div class="arc-stage" :class="{ 'is-redrawing': redrawing }">
+      <div
+        v-for="(row, index) in rows"
+        :key="row.card.uid"
+        class="card-slot"
+        :class="{ active: isActive(row.card.uid), sink: redrawing }"
+        :style="cardStyle(row, index)"
+      >
+        <span v-if="isActive(row.card.uid)" class="orbit" aria-hidden="true" />
+        <button
+          type="button"
+          class="card"
+          :class="[row.def.kind, { disabled: row.disabled, guided: guided(row) }]"
+          :data-hand-card="row.card.uid"
+          :data-active="isActive(row.card.uid) ? 'true' : 'false'"
+          :disabled="row.disabled"
+          :aria-label="row.label"
+          @click="onClickCard($event, row.card.uid)"
+        >
+          <span class="card-edge" aria-hidden="true" />
+          <span class="card-glass" aria-hidden="true" />
+          <span class="tick-ring" aria-hidden="true" />
+          <span class="card-body">
+            <span class="card-head">
+              <span class="sigil" aria-hidden="true">{{ sigilOf(row) }}</span>
+              <span class="type-label">{{ typeLabel(row) }}</span>
+            </span>
+            <span class="card-name">{{ row.def.name }}</span>
+            <span v-if="row.ports !== null" class="ports" aria-label="接口方向">
+              <i class="port up" :class="{ open: row.ports.up }" aria-hidden="true">↑</i>
+              <i class="port left" :class="{ open: row.ports.left }" aria-hidden="true">←</i>
+              <i class="core" aria-hidden="true">✦</i>
+              <i class="port right" :class="{ open: row.ports.right }" aria-hidden="true">→</i>
+              <i class="port down" :class="{ open: row.ports.down }" aria-hidden="true">↓</i>
+            </span>
+            <span v-else class="spell-glyph" aria-hidden="true">✧</span>
+            <span class="card-desc">{{ row.def.desc }}</span>
+            <span class="card-foot">
+              <span class="cost-badge"><i>{{ row.cost }}</i></span>
+              <span class="lum-dots" aria-hidden="true">
+                <i v-for="n in 3" :key="n" class="pip" :class="{ filled: n <= row.lum }" />
+              </span>
+            </span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <div class="gate-actions">
+      <button
+        class="gate-btn"
+        type="button"
+        :disabled="!canRedraw || redrawing"
+        :title="canRedraw ? '弃掉已选牌并重抽一张（不消耗星尘）' : '先选中一张手牌，且本回合未弃抽'"
+        @click="onRedraw"
+      >星轨重抽</button>
+      <button
+        class="gate-btn spell-btn"
+        type="button"
+        :class="{ on: spellGuide }"
+        :disabled="!canSpell"
+        :title="canSpell ? '高亮本回合可用的星术牌' : '本回合无可用星术'"
+        @click="onSpellGuide"
+      >星术</button>
+      <button
+        class="gate-btn end-btn"
+        type="button"
+        :disabled="!canEnd"
+        @click="store.endTurn()"
+      >结束回合</button>
+      <span v-if="spellGuide" class="spell-hint">点击高亮的星术牌 → 选棋盘目标</span>
+    </div>
+
     <canvas ref="canvasRef" class="stardust-canvas" aria-hidden="true" />
   </div>
 </template>
 
 <style scoped>
-/* 手牌区外层为透明容器：不套 .panel，避免与卡牌自身边框形成双框 */
-.hand-area {
+.gate-hand {
   position: relative;
-  padding: 10px 12px;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  backdrop-filter: none;
-  pointer-events: auto;
-}
-.hand-title {
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 8px;
-  letter-spacing: 1px;
-}
-.hand-list {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding: 4px 2px 8px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(183, 156, 255, 0.35) transparent;
-}
-.hand-list::-webkit-scrollbar { height: 4px; }
-.hand-list::-webkit-scrollbar-thumb {
-  background: rgba(183, 156, 255, 0.35);
-  border-radius: 999px;
-}
-.hand-list::-webkit-scrollbar-track { background: transparent; }
-
-.stardust-canvas {
-  position: absolute;
-  inset: 0;
   width: 100%;
-  height: 100%;
+  padding-top: 34px;
+}
+
+/* ===== 玩家星门锚点 ===== */
+.gate-anchor {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 320px;
+  height: 46px;
+  transform: translateX(-50%);
   pointer-events: none;
-  z-index: 5;
+}
+.anchor-arc {
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 34px;
+  border-top: 1px solid rgba(183, 156, 255, 0.42);
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  box-shadow: 0 -6px 22px -8px rgba(183, 156, 255, 0.35);
+}
+.anchor-core {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 15px;
+  color: var(--violet);
+  text-shadow: 0 0 12px rgba(183, 156, 255, 0.7);
+}
+.anchor-label {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+/* ===== 弧形牌阵 ===== */
+.arc-stage {
+  position: relative;
+  height: 232px;
+  overflow: visible;
+}
+.card-slot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 118px;
+  height: 162px;
+  margin: -81px 0 0 -59px;
+  transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(var(--scale));
+  transform-origin: center 78%;
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 240ms ease-out;
+  z-index: 4;
+}
+.card-slot.active {
+  z-index: 20;
+}
+.card-slot.sink {
+  transform: translate(var(--tx), calc(var(--ty) + 54px)) rotate(var(--rot)) scale(0.86);
+  opacity: 0;
+}
+
+.orbit {
+  position: absolute;
+  inset: -9px;
+  border: 1px dashed rgba(205, 186, 255, 0.7);
+  border-radius: 22px;
+  box-shadow: 0 0 18px rgba(183, 156, 255, 0.28);
+  animation: orbit-spin 8s linear infinite;
+  pointer-events: none;
+}
+@keyframes orbit-spin {
+  to { transform: rotate(360deg); }
 }
 
 .card {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 132px;
-  width: 132px;
-  height: 176px;
-  padding: 14px 10px 8px;
-  border: 1px solid rgba(183, 156, 255, 0.34);
-  border-radius: 14px;
-  background: linear-gradient(160deg, rgba(26, 36, 78, 0.78), rgba(11, 16, 40, 0.86));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), 0 0 14px rgba(183, 156, 255, 0.1);
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
   color: var(--ink);
   text-align: left;
-  overflow: hidden;
-  transform-origin: center bottom;
-  transition: transform 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out, background 180ms ease-out;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 8px color-mix(in srgb, var(--hue) 22%, transparent));
+  animation: card-appear 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: var(--delay);
+  transition: filter 200ms ease-out;
+}
+@keyframes card-appear {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-.hue-bar {
-  display: block;
+.card-edge {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, transparent 0%, var(--hue) 45%, var(--hue) 55%, transparent 100%);
-  opacity: 0.75;
+  inset: 0;
+  clip-path: inherit;
+  background: linear-gradient(155deg, var(--hue) 0%, rgba(183, 156, 255, 0.45) 42%, var(--hue) 100%);
+  opacity: 0.6;
+}
+.card-glass {
+  position: absolute;
+  inset: 1.5px;
+  clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px);
+  background:
+    radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--hue) 12%, transparent), transparent 60%),
+    repeating-linear-gradient(135deg, rgba(183, 156, 255, 0.035) 0 1px, transparent 1px 8px),
+    linear-gradient(160deg, rgba(26, 36, 78, 0.94), rgba(10, 15, 38, 0.97));
+}
+.tick-ring {
+  position: absolute;
+  inset: 7px;
+  border: 1px dashed rgba(183, 156, 255, 0.22);
+  border-radius: 10px;
+  pointer-events: none;
 }
 
+.card-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px 11px 9px;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sigil {
+  font-size: 20px;
+  line-height: 1;
+  color: var(--hue);
+  text-shadow: 0 0 10px var(--hue);
+}
+.type-label {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--ink-dim);
+}
 .card-name {
   display: block;
+  margin-top: 5px;
+  font-family: var(--font-title-serif);
   font-size: 15px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.03em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   color: var(--ink);
-  text-shadow: 0 1px 6px rgba(5, 8, 24, 0.7);
+  text-shadow: 0 1px 6px rgba(5, 8, 24, 0.8);
 }
 
 .ports {
   display: grid;
   grid-template-columns: 22px 22px 22px;
-  grid-template-rows: 20px 20px 20px;
+  grid-template-rows: 19px 19px 19px;
   align-content: center;
   justify-content: center;
-  margin: 8px 0 6px;
-  font-size: 15px;
+  margin: 7px 0 4px;
+  font-size: 14px;
   line-height: 1;
 }
 .port {
   font-style: normal;
   text-align: center;
   color: var(--ink-faint);
-  opacity: 0.4;
+  opacity: 0.32;
   transition: color var(--ease), opacity var(--ease), text-shadow var(--ease);
 }
 .port.open {
@@ -260,7 +482,7 @@ onBeforeUnmount(() => {
 .core {
   grid-area: 2 / 2;
   text-align: center;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--hue);
   opacity: 0.85;
 }
@@ -269,49 +491,53 @@ onBeforeUnmount(() => {
 
 .spell-glyph {
   display: block;
-  margin: 12px 0 6px;
+  margin: 10px 0 6px;
   text-align: center;
-  font-size: 40px;
-  line-height: 60px;
+  font-size: 38px;
+  line-height: 56px;
   color: var(--violet);
-  text-shadow: 0 0 18px rgba(183, 156, 255, 0.45);
+  text-shadow: 0 0 18px rgba(183, 156, 255, 0.5);
 }
-
 .card-desc {
-  display: block;
-  font-size: 10px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 10.5px;
   line-height: 1.4;
-  color: var(--ink-dim);
+  color: var(--ink-subtitle);
 }
-
 .card-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-top: auto;
-  padding-top: 4px;
+  padding-top: 5px;
 }
 .cost-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid rgba(255, 217, 138, 0.7);
-  border-radius: 50%;
-  background: rgba(10, 16, 38, 0.92);
-  box-shadow: 0 0 10px rgba(255, 217, 138, 0.14);
-  color: var(--gold);
-  font-size: 12px;
+  width: 24px;
+  height: 24px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: linear-gradient(150deg, rgba(255, 217, 138, 0.9), rgba(255, 217, 138, 0.55));
+  box-shadow: 0 0 10px rgba(255, 217, 138, 0.25);
+}
+.cost-badge i {
+  font-style: normal;
+  font-size: 11px;
   font-weight: 700;
+  color: #241a05;
 }
 .lum-dots {
   display: inline-flex;
   gap: 5px;
 }
 .pip {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border: 1px solid var(--hue);
   background: transparent;
   transform: rotate(45deg);
@@ -321,81 +547,85 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 8px var(--hue);
 }
 
+/* 未选中牌在被选中态下压暗 */
+.arc-stage:has(.card-slot.active) .card-slot:not(.active) .card {
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45)) grayscale(0.25) brightness(0.6);
+}
+
 .card:hover:not(.disabled):not(.active) {
-  transform: translateY(-10px) scale(1.03);
-  border-color: rgba(205, 186, 255, 0.85);
-  background: linear-gradient(160deg, rgba(36, 48, 96, 0.86), rgba(16, 22, 52, 0.9));
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 26px rgba(183, 156, 255, 0.4);
-  z-index: 3;
+  filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 16px color-mix(in srgb, var(--hue) 55%, transparent));
 }
-
-.card.active {
-  border-color: rgba(205, 186, 255, 0.95);
-  outline: 1.5px solid var(--gold);
-  outline-offset: 1px;
-  background: linear-gradient(160deg, rgba(46, 44, 104, 0.9), rgba(18, 20, 54, 0.94));
-  box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 0 30px rgba(183, 156, 255, 0.5);
-  animation: card-breathe 1.8s ease-in-out infinite;
-  z-index: 2;
+.card.active .card-edge {
+  opacity: 0.95;
 }
-.card.active:hover {
-  transform: translateY(-4px) scale(1.01);
+.card.guided {
+  animation: card-appear 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards, guide-pulse 900ms ease-in-out 460ms infinite;
 }
-
-@keyframes card-breathe {
-  0%, 100% { box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 0 18px rgba(183, 156, 255, 0.38); }
-  50% { box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45), 0 0 36px rgba(183, 156, 255, 0.6); }
+@keyframes guide-pulse {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(183, 156, 255, 0.4)); }
+  50% { filter: drop-shadow(0 0 20px rgba(183, 156, 255, 0.85)); }
 }
-
 .card.disabled {
-  opacity: 0.32;
-  filter: grayscale(0.6);
   cursor: not-allowed;
 }
-.card.disabled:hover {
-  transform: none;
+.card.disabled .card-glass {
+  filter: grayscale(0.7);
+  opacity: 0.5;
+}
+.card.disabled .card-body {
+  opacity: 0.42;
 }
 
-.card.spell {
-  background: linear-gradient(160deg, rgba(50, 32, 88, 0.78), rgba(16, 13, 40, 0.86));
+/* ===== 底部操作按钮组 ===== */
+.gate-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 40px;
+  margin-top: -8px;
 }
-.card.spell:hover:not(.disabled):not(.active) {
-  background: linear-gradient(160deg, rgba(66, 42, 112, 0.86), rgba(22, 16, 52, 0.9));
+.spell-hint {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: var(--violet);
+  white-space: nowrap;
+  letter-spacing: 0.5px;
+}
+
+.stardust-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 30;
 }
 
 @media (max-width: 640px) {
-  .hand-list { gap: 10px; }
-  .card {
-    flex-basis: 112px;
-    width: 112px;
-    height: 150px;
-    padding: 12px 8px 6px;
-  }
-  .card-name { font-size: 14px; }
-  .ports {
-    grid-template-columns: 20px 20px 20px;
-    grid-template-rows: 18px 18px 18px;
-    margin: 6px 0 4px;
-    font-size: 13px;
-  }
-  .spell-glyph {
-    margin: 8px 0 4px;
-    font-size: 32px;
-    line-height: 54px;
-  }
-  .card-desc {
-    font-size: 9px;
-    line-height: 1.3;
-  }
-  .cost-badge { width: 22px; height: 22px; font-size: 12px; }
-  .pip { width: 7px; height: 7px; }
+  .gate-hand { padding-top: 30px; }
+  .gate-anchor { width: 240px; }
+  .arc-stage { height: 178px; }
+  .card-slot { width: 84px; height: 126px; margin: -63px 0 0 -42px; }
+  .card-body { padding: 9px 7px 6px; }
+  .sigil { font-size: 17px; }
+  .card-name { font-size: 12px; }
+  .ports { grid-template-columns: 18px 18px 18px; grid-template-rows: 15px 15px 15px; font-size: 11px; margin: 4px 0 2px; }
+  .spell-glyph { font-size: 28px; line-height: 42px; margin: 6px 0 3px; }
+  .card-desc { font-size: 8.5px; }
+  .cost-badge { width: 20px; height: 20px; }
+  .gate-actions { gap: 8px; }
+  .gate-btn { min-width: 84px; padding: 0 10px; font-size: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card { transition: border-color 120ms linear, background 120ms linear; }
-  .card:hover:not(.disabled):not(.active) { transform: none; }
-  .card.active { animation: none; }
-  .card.active:hover { transform: none; }
-  .port { transition: none; }
+  .card-slot { transition: none; }
+  .orbit { animation: none; }
+  .card { animation: none; }
+  .card.guided { animation: none; filter: drop-shadow(0 0 12px rgba(183, 156, 255, 0.8)); }
 }
 </style>

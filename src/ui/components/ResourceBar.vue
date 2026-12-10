@@ -70,10 +70,6 @@ onBeforeUnmount(() => {
       <span class="label">提示</span>
       <span class="hint">{{ store.thinking ? '对手正在观星…' : store.message }}</span>
     </div>
-    <div class="block buttons">
-      <button class="ghost-btn" type="button" :disabled="store.thinking || store.game?.phase !== 'player'" @click="store.swapSelected()">弃抽</button>
-      <button class="primary-btn" type="button" :disabled="store.thinking || store.game?.phase !== 'player'" @click="store.endTurn()">结束回合</button>
-    </div>
   </div>
 </template>
 
@@ -138,9 +134,5 @@ onBeforeUnmount(() => {
   font-size: 11px;
   color: var(--ink-dim);
   line-height: 1.3;
-}
-.buttons {
-  flex-direction: row;
-  gap: 8px;
 }
 </style>
