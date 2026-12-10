@@ -6,7 +6,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { getCardDef } from '../../data/cards'
-import { legalSpellTargets } from '../../core/rules'
+import {
+  canActivatePassive as coreCanActivatePassive,
+  canDustSwap as coreCanDustSwap,
+  legalSpellTargets,
+} from '../../core/rules'
 import { createStardustLayer, type StardustHandle } from '../stardust'
 import { play } from '../audio/sfx'
 import CardDetail from './CardDetail.vue'
@@ -22,6 +26,9 @@ interface HandRow {
   readonly ports: PortMap | null
   readonly lum: number
   readonly cost: number
+  /** v3.1 被动展示：被动标签与是否可花星尘激活。 */
+  readonly passiveLabel: string
+  readonly canActivate: boolean
 }
 
 const HUE_VAR: Readonly<Record<Hue, string>> = {
@@ -68,6 +75,11 @@ const rows = computed<HandRow[]>(() => {
       ports: def.kind === 'star' ? def.ports : null,
       lum: def.kind === 'star' ? def.lum : 0,
       cost: def.kind === 'star' ? def.lum : def.cost,
+      passiveLabel: def.kind === 'star' && def.passive !== undefined
+        ? (card.passiveActive ? '✦已激活' : `◇${def.passive === 'linkDraw' ? '连抽' : '延展'}`)
+        : '',
+      canActivate: def.kind === 'star' && def.passive !== undefined
+        && coreCanActivatePassive(state, 'player', card.uid),
     })
   }
   return result
@@ -240,6 +252,17 @@ const canRedraw = computed(() => {
   if (g === null || store.thinking || g.phase !== 'player' || g.swapUsed) return false
   return store.selectedUid !== null || store.pendingSpellUid !== null
 })
+const canDustSwap = computed(() => {
+  const g = store.game
+  if (g === null || store.thinking || g.phase !== 'player') return false
+  const uid = store.selectedUid ?? store.pendingSpellUid
+  return uid !== null && coreCanDustSwap(g, 'player', uid)
+})
+const canActivatePassive = computed(() => {
+  const g = store.game
+  if (g === null || store.thinking || g.phase !== 'player' || store.selectedUid === null) return false
+  return coreCanActivatePassive(g, 'player', store.selectedUid)
+})
 const canSpell = computed(() => {
   const g = store.game
   if (g === null || store.thinking || g.phase !== 'player' || g.spellUsed) return false
@@ -331,6 +354,7 @@ onBeforeUnmount(() => {
             <span class="card-head">
               <span class="sigil" aria-hidden="true">{{ sigilOf(row) }}</span>
               <span class="type-label">{{ typeLabel(row) }}</span>
+              <span v-if="row.passiveLabel" class="passive-tag">{{ row.passiveLabel }}</span>
             </span>
             <span class="card-name">{{ row.def.name }}</span>
             <span v-if="row.ports !== null" class="ports" aria-label="接口方向">
@@ -361,6 +385,20 @@ onBeforeUnmount(() => {
         :title="canRedraw ? '弃掉已选牌并重抽一张（不消耗星尘）' : '先选中一张手牌，且本回合未弃抽'"
         @click="onRedraw"
       >星轨重抽</button>
+      <button
+        class="gate-btn dust-swap-btn"
+        type="button"
+        :disabled="!canDustSwap"
+        title="花 1 星尘弃掉已选牌并重抽一张（不占用免费弃抽）"
+        @click="store.dustSwapSelected()"
+      >星尘换牌</button>
+      <button
+        class="gate-btn passive-btn"
+        type="button"
+        :disabled="!canActivatePassive"
+        title="花星尘激活已选星卡的被动，落子时生效"
+        @click="store.activatePassiveSelected()"
+      >激活被动</button>
       <button
         class="gate-btn spell-btn"
         type="button"
@@ -586,6 +624,21 @@ onBeforeUnmount(() => {
   color: var(--ink);
   text-shadow: 0 0 8px color-mix(in srgb, var(--hue) 70%, transparent);
 }
+/* v3.1 被动标签：卡面右上角小徽记，不占文档流 */
+.passive-tag {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  padding: 1px 5px;
+  border-radius: var(--r-pill);
+  font-size: 8px;
+  letter-spacing: 0.5px;
+  color: var(--gold);
+  border: 1px solid rgba(255, 217, 138, 0.5);
+  background: rgba(20, 16, 40, 0.72);
+  text-shadow: 0 0 6px rgba(255, 217, 138, 0.6);
+  white-space: nowrap;
+}
 .card-name {
   display: block;
   margin-top: 4px;
@@ -727,9 +780,19 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
   min-height: 36px;
   margin-top: -6px;
+}
+/* v3.1 星尘用途按钮：换牌用金、激活被动用青，与既有按钮同形不同色 */
+.gate-hand .dust-swap-btn:not(:disabled) {
+  color: var(--gold);
+  border-color: rgba(255, 217, 138, 0.55);
+}
+.gate-hand .passive-btn:not(:disabled) {
+  color: var(--cyan);
+  border-color: rgba(127, 232, 224, 0.55);
 }
 .spell-hint {
   position: absolute;

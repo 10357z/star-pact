@@ -131,6 +131,7 @@ export function applyPlace(state: GameState, faction: Faction, uid: string, row:
   const before = captureComponents(state, faction, [{ row, col }])
   consumeHandCard(state, faction, uid)
   sideOf(state, faction).dust -= def.lum
+  const activated = def.passive !== undefined && card.passiveActive === true
   const star: PlacedStar = {
     uid: card.uid,
     defId: card.defId,
@@ -140,12 +141,27 @@ export function applyPlace(state: GameState, faction: Faction, uid: string, row:
     hue: def.hue,
     lum: def.lum,
     ports: { ...def.ports },
+    passiveActive: activated,
   }
   placeStarOnBoard(state, star)
   const delta2 = settle(state, faction, before, [{ row, col }])
   state.mainUsed = true
   refreshCompleted(state, faction)
   pushLog(state, faction, 'place', `放置 ${def.name} 于 (${row + 1},${col + 1})`, delta2)
+
+  // 被动：仅已激活且定义的卡触发；extendReach 额外开一条接口，linkDraw 连通成型时抽 1 张。
+  if (activated) {
+    if (def.passive === 'extendReach') {
+      for (const edge of EDGES) {
+        if (!star.ports[edge]) { star.ports[edge] = true; break }
+      }
+      pushLog(state, faction, 'spell', `被动·延展：${def.name} 开启一条接口`, 0)
+    } else if (def.passive === 'linkDraw' && componentAt(state, row, col).length >= 2) {
+      const drawn = drawOne(state, faction)
+      if (drawn !== null) sideOf(state, faction).hand.push(drawn)
+      pushLog(state, faction, 'spell', `被动·连抽：${def.name} 连通成型，抽 1 张`, 0)
+    }
+  }
   checkVictory(state)
   return { ok: true, reason: '', delta2 }
 }
@@ -163,12 +179,13 @@ export function legalSpellTargets(state: GameState, faction: Faction, uid: strin
 
   const result: SpellTarget[] = []
   const ownStars: Array<{ star: PlacedStar; coord: Coord }> = []
+  const foeStars: Array<{ star: PlacedStar; coord: Coord }> = []
   for (let r = 0; r < state.size; r += 1) {
     for (let c = 0; c < state.size; c += 1) {
       const star = cellAt(state, r, c)?.star
-      if (star !== null && star !== undefined && star.faction === faction) {
-        ownStars.push({ star, coord: { row: r, col: c } })
-      }
+      if (star === null || star === undefined) continue
+      if (star.faction === faction) ownStars.push({ star, coord: { row: r, col: c } })
+      else foeStars.push({ star, coord: { row: r, col: c } })
     }
   }
 
@@ -203,6 +220,32 @@ export function legalSpellTargets(state: GameState, faction: Faction, uid: strin
         if (hue !== item.star.hue) result.push({ row: item.coord.row, col: item.coord.col, hue })
       }
     }
+  } else if (def.spell === 'extend') {
+    // 延伸星轨：己方星上一条仍闭合的接口
+    for (const item of ownStars) {
+      for (const edge of EDGES) {
+        if (!item.star.ports[edge]) result.push({ row: item.coord.row, col: item.coord.col, edge })
+      }
+    }
+  } else if (def.spell === 'gravity') {
+    // 引力加成：己方星（提升其所在连通块全体光度）
+    for (const item of ownStars) {
+      if (item.star.lum < 3) result.push({ row: item.coord.row, col: item.coord.col })
+    }
+  } else if (def.spell === 'cut') {
+    // 切断敌方连线：敌方星上一条仍开启的接口
+    for (const item of foeStars) {
+      for (const edge of EDGES) {
+        if (item.star.ports[edge]) result.push({ row: item.coord.row, col: item.coord.col, edge })
+      }
+    }
+  } else if (def.spell === 'draw') {
+    // 连通抽牌：任一己方星（其所在块 ≥2 才生效）
+    for (const item of ownStars) {
+      if (componentAt(state, item.coord.row, item.coord.col).length >= 2) {
+        result.push({ row: item.coord.row, col: item.coord.col })
+      }
+    }
   }
   return result
 }
@@ -228,7 +271,8 @@ export function applyCast(state: GameState, faction: Faction, uid: string, targe
   }
 
   const origin: Coord = { row: target.row, col: target.col }
-  const before = def.spell === 'seal'
+  // cut/seal 不参与共鸣结算，无需快照；其余法术快照己方连通块。
+  const before = def.spell === 'seal' || def.spell === 'cut'
     ? new Map<string, PlacedStar[]>()
     : captureComponents(state, faction, [origin])
   consumeHandCard(state, faction, uid)
@@ -276,9 +320,40 @@ export function applyCast(state: GameState, faction: Faction, uid: string, targe
   } else if (def.spell === 'seal') {
     sealCell(state, origin.row, origin.col)
     detail = `封锁：(${origin.row + 1},${origin.col + 1}) 封印 ${CONFIG.seal.turns} 回合`
+  } else if (def.spell === 'extend') {
+    const found = starAt(state, origin.row, origin.col)
+    if (found === null || target.edge === undefined) return { ok: false, reason: '目标星卡不存在', delta2: 0 }
+    found.ports[target.edge] = true
+    detail = `延伸星轨：开启 ${target.edge} 接口`
+  } else if (def.spell === 'gravity') {
+    const found = starAt(state, origin.row, origin.col)
+    if (found === null) return { ok: false, reason: '目标星卡不存在', delta2: 0 }
+    const comp = componentAt(state, origin.row, origin.col)
+    if (comp.length < 2) return { ok: false, reason: '引力加成需作用于 ≥2 的连通块', delta2: 0 }
+    for (const s of comp) s.lum = Math.min(3, s.lum + 1)
+    afterCoords = comp.map((s) => ({ row: s.row, col: s.col }))
+    detail = `引力加成：${comp.length} 枚星光度 +1`
+  } else if (def.spell === 'cut') {
+    const found = starAt(state, origin.row, origin.col)
+    if (found === null || target.edge === undefined || found.faction === faction) {
+      return { ok: false, reason: '切断只能作用于敌方星的接口', delta2: 0 }
+    }
+    found.ports[target.edge] = false
+    detail = `切断：敌方 ${target.edge} 接口关闭`
+  } else if (def.spell === 'draw') {
+    const found = starAt(state, origin.row, origin.col)
+    if (found === null) return { ok: false, reason: '目标星卡不存在', delta2: 0 }
+    if (componentAt(state, origin.row, origin.col).length < 2) {
+      return { ok: false, reason: '连通块不足 2 枚，无法抽牌', delta2: 0 }
+    }
+    const drawn = drawOne(state, faction)
+    if (drawn !== null) sideOf(state, faction).hand.push(drawn)
+    detail = `连通抽牌：抽取 1 张${drawn === null ? '（牌库空）' : ''}`
   }
 
-  const delta2 = def.spell === 'seal'
+  // 切断是纯干扰：改变敌方接口，影响其后续落子连通，不即时倒扣累计共鸣（保持累计语义）。
+  // seal 同理不结算；其余法术按己方增量结算。
+  const delta2 = def.spell === 'seal' || def.spell === 'cut'
     ? 0
     : settle(state, faction, before, afterCoords)
   refreshCompleted(state, faction)
@@ -303,6 +378,49 @@ export function applySwap(state: GameState, faction: Faction, uid: string): Acti
   if (drawn !== null) sideOf(state, faction).hand.push(drawn)
   state.swapUsed = true
   pushLog(state, faction, 'swap', `弃抽：${card.uid} → ${drawn?.uid ?? '无'}`, 0)
+  return { ok: true, reason: '', delta2: 0 }
+}
+
+/** v3.1 星尘换牌：消耗 1 星尘弃掉选中牌并抽 1 张，不占用免费弃抽次数。 */
+export function canDustSwap(state: GameState, faction: Faction, uid: string): boolean {
+  if (!isPlayerTurn(state, faction)) return false
+  if (instanceInHand(state, faction, uid) === null) return false
+  const side = sideOf(state, faction)
+  return side.dust >= 1 && side.deck.length + side.discard.length > 1
+}
+
+export function applyDustSwap(state: GameState, faction: Faction, uid: string): ActionResult {
+  if (!canDustSwap(state, faction, uid)) {
+    return { ok: false, reason: '星尘不足 1 或牌库无可抽牌', delta2: 0 }
+  }
+  const card = consumeHandCard(state, faction, uid)
+  sideOf(state, faction).dust -= 1
+  const drawn = drawOne(state, faction)
+  if (drawn !== null) sideOf(state, faction).hand.push(drawn)
+  pushLog(state, faction, 'swap', `星尘换牌：${card.uid} → ${drawn?.uid ?? '无'}（耗 1 星尘）`, 0)
+  return { ok: true, reason: '', delta2: 0 }
+}
+
+/** v3.1 激活被动：花 passiveCost 星尘激活手牌中某张带被动的星卡。 */
+export function canActivatePassive(state: GameState, faction: Faction, uid: string): boolean {
+  if (!isPlayerTurn(state, faction)) return false
+  const card = instanceInHand(state, faction, uid)
+  if (card === null || card.passiveActive === true) return false
+  const def = getCardDef(card.defId)
+  if (def === null || def.kind !== 'star' || def.passive === undefined) return false
+  return sideOf(state, faction).dust >= (def.passiveCost ?? 2)
+}
+
+export function applyActivatePassive(state: GameState, faction: Faction, uid: string): ActionResult {
+  if (!canActivatePassive(state, faction, uid)) {
+    return { ok: false, reason: '该卡无被动、已激活，或星尘不足', delta2: 0 }
+  }
+  const card = instanceInHand(state, faction, uid) as CardInstance
+  const def = getCardDef(card.defId)
+  const cost = def !== null && def.kind === 'star' ? (def.passiveCost ?? 2) : 2
+  card.passiveActive = true
+  sideOf(state, faction).dust -= cost
+  pushLog(state, faction, 'spell', `激活被动：${def?.name ?? '星卡'}（耗 ${cost} 星尘）`, 0)
   return { ok: true, reason: '', delta2: 0 }
 }
 

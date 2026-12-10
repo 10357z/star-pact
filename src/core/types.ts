@@ -5,6 +5,9 @@ export type Hue = 'dawn' | 'tide' | 'shade'
 export type Edge = 'up' | 'right' | 'down' | 'left'
 export type PortMap = { up: boolean; right: boolean; down: boolean; left: boolean }
 
+/** v3.1 星卡被动：落子时若满足条件自动触发，无需额外行动。 */
+export type PassiveType = 'linkDraw' | 'extendReach'
+
 export interface StarCardDef {
   readonly kind: 'star'
   readonly id: string
@@ -13,9 +16,14 @@ export interface StarCardDef {
   readonly lum: number
   readonly ports: PortMap
   readonly desc: string
+  /** 可选被动：linkDraw=连通成型时抽 1 张；extendReach=落子额外开启一条接口。 */
+  readonly passive?: PassiveType
+  /** 被动激活费用（星尘），未标注则无被动。 */
+  readonly passiveCost?: number
 }
 
 export type SpellType = 'refract' | 'pull' | 'flare' | 'seal' | 'bridge'
+  | 'extend' | 'gravity' | 'cut' | 'draw'
 
 export interface SpellCardDef {
   readonly kind: 'spell'
@@ -31,6 +39,8 @@ export type CardDef = StarCardDef | SpellCardDef
 export interface CardInstance {
   readonly uid: string
   readonly defId: string
+  /** v3.1：手牌中该卡的被动是否已花星尘激活（旧存档缺省 false）。 */
+  passiveActive?: boolean
 }
 
 export interface PlacedStar {
@@ -42,6 +52,8 @@ export interface PlacedStar {
   hue: Hue
   lum: number
   ports: PortMap
+  /** 该枚星卡的被动是否已用星尘激活（v3.1，旧存档缺省为 false）。 */
+  passiveActive?: boolean
 }
 
 export interface BoardCell {

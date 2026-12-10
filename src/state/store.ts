@@ -6,12 +6,16 @@ import { planSim } from '../ai/sim'
 import { starAt } from '../core/board'
 import { displayScore, createGame, getLevel, LEVELS } from '../core/game'
 import {
+  applyActivatePassive,
   applyCast,
+  applyDustSwap,
   applyPlace,
   applySwap,
   beginPlayerTurn,
   beginTurn,
+  canActivatePassive,
   canCast,
+  canDustSwap,
   canPlace,
   canSwap,
   cloneState,
@@ -207,6 +211,37 @@ export const useGameStore = defineStore('game', () => {
     persistCurrent()
   }
 
+  /** v3.1 星尘换牌：花 1 星尘弃选中牌抽新牌，不占用免费弃抽。 */
+  function dustSwapSelected(): void {
+    const state = game.value
+    if (state === null || state.phase !== 'player') return
+    const uid = selectedUid.value ?? pendingSpellUid.value
+    if (uid === null || !canDustSwap(state, 'player', uid)) {
+      message.value = '星尘不足 1 或牌库无可抽牌。'
+      return
+    }
+    const result = applyDustSwap(state, 'player', uid)
+    if (applyResult(result, '星尘换牌：消耗 1 星尘，弃 1 抽 1。')) {
+      selectedUid.value = null
+      pendingSpellUid.value = null
+    }
+    persistCurrent()
+  }
+
+  /** v3.1 激活被动：花 passiveCost 星尘激活选中星卡的被动。 */
+  function activatePassiveSelected(): void {
+    const state = game.value
+    if (state === null || state.phase !== 'player') return
+    const uid = selectedUid.value
+    if (uid === null || !canActivatePassive(state, 'player', uid)) {
+      message.value = '该卡无被动、已激活，或星尘不足。'
+      return
+    }
+    const result = applyActivatePassive(state, 'player', uid)
+    applyResult(result, '被动已激活，落子时生效。')
+    persistCurrent()
+  }
+
   function legalTargetsForSelected(): SpellTarget[] {
     const state = game.value
     const uid = pendingSpellUid.value
@@ -359,6 +394,8 @@ export const useGameStore = defineStore('game', () => {
     clickCell,
     castTarget,
     swapSelected,
+    dustSwapSelected,
+    activatePassiveSelected,
     legalTargetsForSelected,
     endTurn,
     nextLevel,
