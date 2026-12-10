@@ -8,6 +8,7 @@ import { useGameStore } from '../../state/store'
 import { getCardDef } from '../../data/cards'
 import { legalSpellTargets } from '../../core/rules'
 import { createStardustLayer, type StardustHandle } from '../stardust'
+import { play } from '../audio/sfx'
 import CardDetail from './CardDetail.vue'
 import type { CardDef, CardInstance, Hue, PortMap } from '../../core/types'
 
@@ -205,6 +206,8 @@ function onClickCard(event: MouseEvent, uid: string): void {
     return
   }
   store.selectCard(uid)
+  // 仅在实际选中（星卡或星术待选）后发声；无合法目标时 selectCard 不改状态。
+  if (isActive(uid)) play('select')
 }
 
 /* ===== 星轨重抽 ===== */

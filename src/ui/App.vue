@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import './styles/tokens.css'
 import './styles/base.css'
 import { useGameStore } from '../state/store'
+import { installUnlock, setEnabled } from './audio/sfx'
 import MainMenuView from './views/MainMenuView.vue'
 import LevelSelectView from './views/LevelSelectView.vue'
 import GameView from './views/GameView.vue'
@@ -14,7 +15,15 @@ const route = computed(() => store.route)
 
 onMounted(() => {
   store.restoreSettings()
+  installUnlock()
 })
+
+// 音效全局静音：与 store.settings.sound 同步，关闭时全部静默。
+watch(
+  () => store.settings.sound,
+  (on) => setEnabled(on),
+  { immediate: true },
+)
 
 function goMenu(): void {
   store.setRoute('menu')

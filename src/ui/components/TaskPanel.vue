@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGameStore } from '../../state/store'
 import { getTask } from '../../core/tasks'
 import { createStardustLayer, type StardustHandle } from '../stardust'
+import { play } from '../audio/sfx'
 import type { SpellTarget } from '../../core/types'
 
 const store = useGameStore()
@@ -75,6 +76,7 @@ watch(
     const fresh = [...done].filter((id) => !knownDone.has(id))
     knownDone = new Set(done)
     for (const id of fresh) popBurst(id)
+    if (fresh.length > 0) play('task')
   },
 )
 

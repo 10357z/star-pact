@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useGameStore } from '../../state/store'
+import { play } from '../audio/sfx'
 
 const store = useGameStore()
 const winner = computed(() => store.game?.winner ?? 'draw')
+
+// 结算弹窗打开时播放一次胜负音；resultOpen 关闭→打开才触发。
+watch(
+  () => store.resultOpen,
+  (open, wasOpen) => {
+    if (!open || wasOpen) return
+    play(winner.value === 'player' ? 'win' : 'lose')
+  },
+)
 const title = computed(() => {
   if (winner.value === 'player') return '观星成功'
   if (winner.value === 'ai') return '观星失利'

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { LEVELS } from '../../core/game'
 import { loadGame } from '../../state/persist'
+import { play } from '../audio/sfx'
 
 /* ===== 视觉开关 ===== */
 const SHOW_STARS = true
@@ -60,6 +61,7 @@ function trigger(index: number, event?: MouseEvent): void {
   const item = menuItems.value[index]
   if (item === undefined) return
   const clicked = event !== undefined
+  play('click')
   if (clicked) burstAt((event as MouseEvent).clientX, (event as MouseEvent).clientY)
   window.clearTimeout(actionTimer)
   if (clicked && !reduceMotion) {

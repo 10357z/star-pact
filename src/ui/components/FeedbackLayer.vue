@@ -8,6 +8,7 @@ import { useGameStore } from '../../state/store'
 import { canPlace, legalSpellTargets } from '../../core/rules'
 import { getCardDef } from '../../data/cards'
 import { createStardustLayer, type StardustHandle } from '../stardust'
+import { play } from '../audio/sfx'
 import { markPlayerPlace } from '../placeSignal'
 import type { Coord, Hue } from '../../core/types'
 
@@ -153,6 +154,7 @@ function resolveAction(action: PendingAction): void {
   const state = store.game
   if (state === null) return
   if (state.player.hand.some((card) => card.uid === action.uid)) return
+  play(action.kind === 'star' ? 'place' : 'spell')
   const stage = document.querySelector<HTMLElement>('.board-stage')
   if (stage === null) return
   const rect = stage.getBoundingClientRect()
