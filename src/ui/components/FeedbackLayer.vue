@@ -1,0 +1,378 @@
+<script setup lang="ts">
+/**
+ * v1.7 出牌/施法视觉反馈层：纯表现层，不写 store、不碰 core 判定、不改 StarBoard 内部 Three.js。
+ * 通过 capture 阶段只读点击意图与投影坐标，待原有 click 处理完成后再播放飞卡、星环、飘字与星尘。
+ */
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useGameStore } from '../../state/store'
+import { canPlace, legalSpellTargets } from '../../core/rules'
+import { getCardDef } from '../../data/cards'
+import { createStardustLayer, type StardustHandle } from '../stardust'
+import type { Coord } from '../../core/types'
+
+const store = useGameStore()
+const fxCanvas = ref<HTMLCanvasElement | null>(null)
+const ghostLayer = ref<HTMLDivElement | null>(null)
+const effects = ref<Effect[]>([])
+let fx: StardustHandle | null = null
+let reduce = false
+let motionQuery: MediaQueryList | null = null
+let seq = 0
+let lastActiveUid: string | null = null
+
+const CAMERA_Z = 9.4
+const FOV_HALF_TAN = Math.tan((42 * Math.PI) / 180 / 2)
+const HALF_HEIGHT = FOV_HALF_TAN * CAMERA_Z
+
+interface Effect {
+  readonly id: number
+  readonly x: number
+  readonly y: number
+  readonly size: number
+  readonly label: string
+  readonly tone: 'star' | 'spell'
+}
+interface PendingAction {
+  readonly uid: string
+  readonly kind: 'star' | 'spell'
+  readonly coord: Coord
+  readonly cardRect: DOMRect
+  readonly cardName: string
+  readonly cardClone: HTMLElement
+}
+
+function cellSize(size: number): number {
+  return size <= 4 ? 1.35 : 1.12
+}
+
+function findCard(uid: string): HTMLElement | null {
+  const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-hand-card]'))
+  return nodes.find((node) => node.dataset.handCard === uid) ?? null
+}
+
+function cardName(uid: string): string {
+  const inst = store.game?.player.hand.find((card) => card.uid === uid)
+  const def = inst === undefined ? null : getCardDef(inst.defId)
+  return def?.name ?? '星卡'
+}
+
+function coordFromPoint(clientX: number, clientY: number, rect: DOMRect, size: number): Coord | null {
+  if (rect.width === 0 || rect.height === 0) return null
+  const halfWidth = HALF_HEIGHT * (rect.width / rect.height)
+  const wx = ((clientX - rect.left) / rect.width * 2 - 1) * halfWidth
+  const wy = (1 - (clientY - rect.top) / rect.height * 2) * HALF_HEIGHT
+  const cell = cellSize(size)
+  const half = (size - 1) / 2
+  const col = Math.round(wx / cell + half)
+  const row = Math.round(half - wy / cell)
+  if (row < 0 || row >= size || col < 0 || col >= size) return null
+  const cx = (col - half) * cell
+  const cy = (half - row) * cell
+  if (Math.abs(wx - cx) > cell * 0.7 || Math.abs(wy - cy) > cell * 0.7) return null
+  return { row, col }
+}
+
+function cellCenter(coord: Coord, rect: DOMRect, size: number): { x: number; y: number; radius: number } {
+  const cell = cellSize(size)
+  const half = (size - 1) / 2
+  const wx = (coord.col - half) * cell
+  const wy = (half - coord.row) * cell
+  const halfWidth = HALF_HEIGHT * (rect.width / rect.height)
+  return {
+    x: rect.left + (wx / halfWidth + 1) / 2 * rect.width,
+    y: rect.top + (1 - wy / HALF_HEIGHT) / 2 * rect.height,
+    radius: (cell * 0.43 / HALF_HEIGHT) * (rect.height / 2),
+  }
+}
+
+function fxPoint(clientX: number, clientY: number): { x: number; y: number } {
+  const rect = fxCanvas.value?.getBoundingClientRect()
+  return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) }
+}
+
+function shakeCard(card: HTMLElement): void {
+  if (reduce) return
+  card.animate([
+    { transform: 'translateX(0)' },
+    { transform: 'translateX(-4px)' },
+    { transform: 'translateX(4px)' },
+    { transform: 'translateX(-3px)' },
+    { transform: 'translateX(3px)' },
+    { transform: 'translateX(0)' },
+  ], { duration: 220, easing: 'ease-out' })
+}
+
+function shakeScreen(): void {
+  if (reduce) return
+  const root = document.querySelector<HTMLElement>('.game-view')
+  if (root === null) return
+  root.classList.remove('v17-shake')
+  void root.offsetWidth
+  root.classList.add('v17-shake')
+  window.setTimeout(() => root.classList.remove('v17-shake'), 260)
+}
+
+function pushEffect(x: number, y: number, radius: number, label: string, tone: Effect['tone']): void {
+  const id = ++seq
+  effects.value.push({ id, x, y, size: Math.max(36, radius * 3.4), label, tone })
+  window.setTimeout(() => {
+    effects.value = effects.value.filter((effect) => effect.id !== id)
+  }, 320)
+}
+
+function flyCard(action: PendingAction, toX: number, toY: number, done: () => void): void {
+  if (reduce || ghostLayer.value === null) {
+    done()
+    return
+  }
+  const rect = action.cardRect
+  const clone = action.cardClone
+  ghostLayer.value.appendChild(clone)
+  const dx = toX - (rect.left + rect.width / 2)
+  const dy = toY - (rect.top + rect.height / 2)
+  const anim = clone.animate([
+    { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 0.95 },
+    { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.28)`, opacity: 0 },
+  ], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' })
+  let finished = false
+  const finish = (): void => {
+    if (finished) return
+    finished = true
+    clone.remove()
+    done()
+  }
+  anim.onfinish = finish
+  // 虚拟时间/后台标签下 WAAPI 可能不推进，用定时器兜底完成反馈链。
+  window.setTimeout(finish, 280)
+}
+
+function resolveAction(action: PendingAction): void {
+  const state = store.game
+  if (state === null) return
+  if (state.player.hand.some((card) => card.uid === action.uid)) return
+  const stage = document.querySelector<HTMLElement>('.board-stage')
+  if (stage === null) return
+  const rect = stage.getBoundingClientRect()
+  const center = cellCenter(action.coord, rect, state.size)
+  flyCard(action, center.x, center.y, () => {
+    const point = fxPoint(center.x, center.y)
+    fx?.burst(point.x, point.y)
+    pushEffect(
+      center.x,
+      center.y,
+      center.radius,
+      action.kind === 'star' ? '星体就位' : `${action.cardName} · 星术触发`,
+      action.kind,
+    )
+    if (action.kind === 'star') shakeScreen()
+  })
+}
+
+function onCapture(event: MouseEvent): void {
+  const state = store.game
+  if (state === null || state.phase !== 'player' || store.thinking) return
+  const uid = store.pendingSpellUid ?? store.selectedUid
+  if (uid === null) return
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+
+  const spellButton = target.closest<HTMLElement>('[data-spell-row]')
+  const stage = document.querySelector<HTMLElement>('.board-stage')
+  let coord: Coord | null = null
+  const kind: PendingAction['kind'] = store.pendingSpellUid !== null ? 'spell' : 'star'
+
+  if (spellButton !== null) {
+    const row = Number(spellButton.dataset.spellRow)
+    const col = Number(spellButton.dataset.spellCol)
+    if (!Number.isFinite(row) || !Number.isFinite(col)) return
+    coord = { row, col }
+  } else {
+    if (stage === null || !stage.contains(target)) return
+    coord = coordFromPoint(event.clientX, event.clientY, stage.getBoundingClientRect(), state.size)
+    if (coord === null) return
+  }
+
+  const card = findCard(uid)
+  if (card === null) return
+  const legal = kind === 'star'
+    ? canPlace(state, 'player', uid, coord.row, coord.col)
+    : legalSpellTargets(state, 'player', uid).some((t) => t.row === coord.row && t.col === coord.col)
+
+  const cardRect = card.getBoundingClientRect()
+  const clone = card.cloneNode(true) as HTMLElement
+  clone.classList.add('v17-ghost')
+  clone.style.left = `${cardRect.left}px`
+  clone.style.top = `${cardRect.top}px`
+  clone.style.width = `${cardRect.width}px`
+  clone.style.height = `${cardRect.height}px`
+  clone.style.animation = 'none'
+  const action: PendingAction = {
+    uid,
+    kind,
+    coord,
+    cardRect,
+    cardName: cardName(uid),
+    cardClone: clone,
+  }
+  if (!legal) {
+    shakeCard(card)
+    const point = fxPoint(event.clientX, event.clientY)
+    fx?.burst(point.x, point.y, '255, 110, 120', 12)
+    return
+  }
+  // 让原始 click 先完成判定与状态更新，再用快照决定是否播放成功反馈。
+  window.setTimeout(() => resolveAction(action), 0)
+}
+
+function onFxResize(): void {
+  fx?.resize()
+}
+
+function onMotionChange(event: MediaQueryListEvent): void {
+  reduce = event.matches
+  fx?.setReduceMotion(reduce)
+}
+
+onMounted(() => {
+  reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (fxCanvas.value !== null) {
+    fx = createStardustLayer(fxCanvas.value)
+    fx.setReduceMotion(reduce)
+  }
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motionQuery.addEventListener('change', onMotionChange)
+  window.addEventListener('resize', onFxResize)
+  document.addEventListener('click', onCapture, true)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onCapture, true)
+  window.removeEventListener('resize', onFxResize)
+  motionQuery?.removeEventListener('change', onMotionChange)
+  fx?.destroy()
+})
+
+watch([() => store.selectedUid, () => store.pendingSpellUid], ([selected, spell]) => {
+  const active = selected ?? spell
+  if (active === null && lastActiveUid !== null) {
+    const card = findCard(lastActiveUid)
+    if (card !== null && !reduce) {
+      card.animate([
+        { transform: 'scale(0.94)', filter: 'brightness(1.25)' },
+        { transform: 'scale(1)', filter: 'brightness(1)' },
+      ], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+    }
+  }
+  lastActiveUid = active
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <div class="v17-portal" aria-hidden="true">
+      <canvas ref="fxCanvas" class="v17-fx" />
+      <div ref="ghostLayer" class="v17-ghosts" />
+      <div
+        v-for="effect in effects"
+        :key="effect.id"
+        class="v17-effect"
+        :style="{ left: `${effect.x}px`, top: `${effect.y}px`, '--ring-size': `${effect.size}px` }"
+      >
+        <span class="v17-ring" :class="effect.tone" />
+        <span class="v17-label" :class="effect.tone">{{ effect.label }}</span>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.v17-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  overflow: hidden;
+}
+.v17-fx,
+.v17-ghosts {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.v17-fx { z-index: 1; }
+.v17-ghosts { z-index: 2; }
+.v17-ghost {
+  position: fixed;
+  margin: 0;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+}
+.v17-effect {
+  position: fixed;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.v17-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--ring-size);
+  height: var(--ring-size);
+  border: 1px solid rgba(255, 226, 168, 0.85);
+  border-radius: 50%;
+  box-shadow: 0 0 18px rgba(255, 217, 138, 0.45);
+  animation: v17-ring 260ms ease-out forwards;
+}
+.v17-ring.spell {
+  border-color: rgba(183, 156, 255, 0.9);
+  box-shadow: 0 0 18px rgba(183, 156, 255, 0.5);
+}
+.v17-label {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: rgba(255, 236, 196, 0.92);
+  text-shadow: 0 0 10px rgba(255, 217, 138, 0.5);
+  animation: v17-float 300ms ease-out forwards;
+}
+.v17-label.spell {
+  color: rgba(216, 201, 255, 0.94);
+  text-shadow: 0 0 10px rgba(183, 156, 255, 0.55);
+}
+@keyframes v17-ring {
+  from { transform: translate(-50%, -50%) scale(0.35); opacity: 0.9; }
+  to { transform: translate(-50%, -50%) scale(1.9); opacity: 0; }
+}
+@keyframes v17-float {
+  from { transform: translate(-50%, 4px); opacity: 0; }
+  25% { opacity: 1; }
+  to { transform: translate(-50%, -22px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v17-ring,
+  .v17-label {
+    animation: none;
+    opacity: 0.75;
+  }
+}
+</style>
+
+<style>
+@keyframes v17-screen-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-2px, 1px, 0); }
+  50% { transform: translate3d(2px, -1px, 0); }
+  75% { transform: translate3d(-1px, -1px, 0); }
+}
+.game-view.v17-shake {
+  animation: v17-screen-shake 240ms ease-out;
+}
+</style>

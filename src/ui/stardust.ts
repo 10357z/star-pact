@@ -10,10 +10,12 @@ interface Spark {
   life: number
   maxLife: number
   r: number
+  color: string
 }
 
 export interface StardustHandle {
-  burst(x: number, y: number): void
+  /** color 为 RGB 分量字符串，如 '190, 170, 255'；count 控制粒子数。 */
+  burst(x: number, y: number, color?: string, count?: number): void
   resize(): void
   setReduceMotion(value: boolean): void
   destroy(): void
@@ -37,10 +39,10 @@ export function createStardustLayer(canvas: HTMLCanvasElement): StardustHandle {
     if (ctx !== null) ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
 
-  function burst(x: number, y: number): void {
+  function burst(x: number, y: number, color = '190, 170, 255', count = 26): void {
     if (reduceMotion || ctx === null) return
-    for (let i = 0; i < 26; i += 1) {
-      const angle = (Math.PI * 2 * i) / 26 + Math.random() * 0.3
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3
       const speed = Math.random() * 1.6 + 0.6
       const life = Math.floor(Math.random() * 24 + 30)
       sparks.push({
@@ -51,6 +53,7 @@ export function createStardustLayer(canvas: HTMLCanvasElement): StardustHandle {
         life,
         maxLife: life,
         r: Math.random() * 1.6 + 0.6,
+        color,
       })
     }
   }
@@ -70,7 +73,7 @@ export function createStardustLayer(canvas: HTMLCanvasElement): StardustHandle {
       const alpha = spark.life / spark.maxLife
       ctx.beginPath()
       ctx.arc(spark.x, spark.y, spark.r, 0, Math.PI * 2)
-      ctx.fillStyle = `rgba(190, 170, 255, ${(alpha * 0.85).toFixed(3)})`
+      ctx.fillStyle = `rgba(${spark.color}, ${(alpha * 0.85).toFixed(3)})`
       ctx.fill()
       survivors.push(spark)
     }

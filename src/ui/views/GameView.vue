@@ -9,6 +9,7 @@ import BoardCellHints from '../components/BoardCellHints.vue'
 import TaskPanel from '../components/TaskPanel.vue'
 import ScoreBoard from '../components/ScoreBoard.vue'
 import ResultModal from '../components/ResultModal.vue'
+import FeedbackLayer from '../components/FeedbackLayer.vue'
 
 const store = useGameStore()
 /** 窄屏侧栏折叠状态（≤768px 时两侧面板收进可展开区） */
@@ -23,6 +24,7 @@ const sideOpen = ref(false)
       <StarBoard />
       <BoardCellHints />
     </div>
+    <FeedbackLayer />
     <GateTrack />
 
     <!-- 窄屏折叠开关：展开后两侧面板位于资源条下方，不遮挡棋盘主体 -->

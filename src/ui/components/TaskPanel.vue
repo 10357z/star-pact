@@ -53,6 +53,8 @@ function targetLabel(target: SpellTarget): string {
         :key="`${target.row}-${target.col}-${target.edge ?? target.hue ?? index}`"
         type="button"
         class="target-btn"
+        :data-spell-row="target.row"
+        :data-spell-col="target.col"
         @click="store.castTarget(target)"
       >
         {{ targetLabel(target) }}
