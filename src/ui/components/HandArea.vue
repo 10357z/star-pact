@@ -295,6 +295,8 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   padding-top: 34px;
+  /* 祖先 .hud 为 pointer-events:none，这里必须恢复，否则卡牌/按钮点击会被穿透 */
+  pointer-events: auto;
 }
 
 /* ===== 玩家星门锚点 ===== */
