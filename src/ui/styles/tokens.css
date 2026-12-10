@@ -39,4 +39,17 @@
   --glass-panel-glow: 0 6px 24px rgba(0, 0, 0, 0.28), 0 0 18px rgba(183, 156, 255, 0.12);
   --stagger-1: 120ms;
   --stagger-2: 240ms;
+
+  /* v1.9 关卡选择星域化：仅追加，不改名不删除既有变量 */
+  --level-card-bg: rgba(14, 20, 46, 0.66);
+  --level-card-bg-selected: rgba(32, 26, 62, 0.86);
+  --level-border-open: rgba(255, 217, 138, 0.45);
+  --level-border-open-hover: rgba(255, 217, 138, 0.86);
+  --level-border-selected: rgba(255, 217, 138, 0.9);
+  --level-track-lit: rgba(255, 217, 138, 0.78);
+  --level-track-dark: rgba(183, 156, 255, 0.26);
+  --level-diff-teach: rgba(127, 232, 224, 0.16);
+  --level-diff-standard: rgba(183, 156, 255, 0.16);
+  --level-diff-challenge: rgba(255, 107, 122, 0.16);
+  --level-stagger-step: 90ms;
 }
