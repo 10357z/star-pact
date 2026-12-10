@@ -30,4 +30,13 @@
   --muted: var(--ink-dim);
   --border: var(--line);
   --panel: var(--bg-panel);
+
+  /* v1.6 对局 HUD 玻璃拟态：仅追加，不改名不删除既有变量 */
+  --glass-panel-bg: rgba(20, 28, 60, 0.55);
+  --glass-panel-border: rgba(183, 156, 255, 0.30);
+  --glass-panel-blur: 12px;
+  --glass-panel-radius: 14px;
+  --glass-panel-glow: 0 6px 24px rgba(0, 0, 0, 0.28), 0 0 18px rgba(183, 156, 255, 0.12);
+  --stagger-1: 120ms;
+  --stagger-2: 240ms;
 }

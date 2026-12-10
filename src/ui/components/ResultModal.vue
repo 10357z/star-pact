@@ -3,27 +3,41 @@ import { computed } from 'vue'
 import { useGameStore } from '../../state/store'
 
 const store = useGameStore()
+const winner = computed(() => store.game?.winner ?? 'draw')
 const title = computed(() => {
-  const winner = store.game?.winner
-  if (winner === 'player') return '观星成功'
-  if (winner === 'ai') return '观星失利'
+  if (winner.value === 'player') return '观星成功'
+  if (winner.value === 'ai') return '观星失利'
   return '平局'
 })
+const titleTone = computed(() =>
+  winner.value === 'player' ? 'win' : winner.value === 'ai' ? 'lose' : 'draw',
+)
+const playerScore = computed(() => store.playerScore)
+const aiScore = computed(() => store.aiScore)
+const taskDone = computed(() => store.game?.player.completed.length ?? 0)
+const taskTotal = computed(() => store.game?.taskCount ?? 0)
+
+function goMenu(): void {
+  // setRoute 切走后 GameView 连同本弹层一起卸载；不改 store 接口
+  store.setRoute('menu')
+}
 </script>
 
 <template>
   <div v-if="store.resultOpen" class="overlay">
-    <div class="modal panel">
-      <h2>{{ title }}</h2>
+    <div class="modal panel" role="dialog" aria-modal="true" aria-label="对局结算">
+      <h2 :class="titleTone">{{ title }}</h2>
       <p class="reason">{{ store.game?.reason }}</p>
+
       <div class="scores">
-        <div><span>玩家共鸣</span><strong>{{ store.playerScore }}</strong></div>
-        <div><span>对手共鸣</span><strong>{{ store.aiScore }}</strong></div>
-        <div><span>完成任务</span><strong>{{ store.game?.player.completed.length }} / {{ store.game?.taskCount }}</strong></div>
+        <div><span>我方共鸣</span><strong class="win">{{ playerScore }}</strong></div>
+        <div><span>对手共鸣</span><strong class="lose">{{ aiScore }}</strong></div>
+        <div><span>完成任务</span><strong>{{ taskDone }} / {{ taskTotal }}</strong></div>
       </div>
+
       <div class="buttons">
-        <button class="ghost-btn" type="button" @click="store.retry()">重试本关</button>
-        <button class="primary-btn" type="button" @click="store.nextLevel()">下一关 / 返回选关</button>
+        <button class="primary-btn" type="button" @click="store.retry()">再来一局</button>
+        <button class="ghost-btn" type="button" @click="goMenu">返回主菜单</button>
       </div>
     </div>
   </div>
@@ -37,46 +51,69 @@ const title = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(3, 6, 18, 0.72);
+  background: rgba(5, 8, 24, 0.65);
+  /* 不绑定关闭事件：点遮罩不关闭，只能走按钮 */
 }
 .modal {
-  width: min(420px, 90vw);
-  padding: 10px 12px;
-  border-radius: var(--r-lg);
+  width: min(440px, 90vw);
+  padding: 26px 28px 24px;
   text-align: center;
+  background: var(--glass-panel-bg);
+  border: 1px solid var(--glass-panel-border);
+  border-radius: var(--glass-panel-radius);
+  backdrop-filter: blur(var(--glass-panel-blur));
+  -webkit-backdrop-filter: blur(var(--glass-panel-blur));
+  box-shadow: var(--glass-panel-glow), 0 18px 60px rgba(0, 0, 0, 0.5);
+  animation: modal-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 h2 {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-family: var(--font-title-serif);
+  font-size: 26px;
   font-weight: 600;
-  letter-spacing: 1px;
-  color: var(--gold);
+  letter-spacing: 3px;
+  transition: color var(--ease);
 }
+h2.win { color: var(--gold); text-shadow: 0 0 22px rgba(255, 217, 138, 0.35); }
+h2.lose { color: var(--danger); text-shadow: 0 0 22px rgba(255, 107, 122, 0.3); }
+h2.draw { color: var(--ink); }
 .reason {
-  margin: 0 0 18px;
+  margin: 0 0 22px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink-dim);
 }
 .scores {
   display: flex;
   justify-content: center;
-  gap: 22px;
-  margin-bottom: 22px;
+  gap: 26px;
+  margin-bottom: 26px;
 }
-.scores div {
+.scores > div {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--ink-dim);
 }
 .scores strong {
-  font-size: 20px;
+  font-size: 22px;
+  line-height: 1;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
+.scores strong.win { color: var(--gold); }
+.scores strong.lose { color: var(--ink-dim); }
 .buttons {
   display: flex;
   justify-content: center;
   gap: 12px;
+}
+@keyframes modal-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal { animation: none; }
+  h2 { transition: none; }
 }
 </style>

@@ -7,21 +7,29 @@ const store = useGameStore()
 const dust = computed(() => store.game?.player.dust ?? 0)
 const turn = computed(() => store.game?.turn ?? 0)
 const limit = computed(() => store.game?.turnLimit ?? 0)
-const actionFlags = computed(() => {
+const flags = computed(() => {
   const g = store.game
-  if (g === null) return { main: false, spell: false, swap: false }
+  if (g === null) return { main: true, spell: true, swap: true }
   return { main: g.mainUsed, spell: g.spellUsed, swap: g.swapUsed }
 })
+/** 本回合尚可执行的行动数（主行动 / 星术 / 弃抽各一次） */
+const available = computed(() =>
+  [flags.value.main, flags.value.spell, flags.value.swap].filter((used) => !used).length,
+)
 const phase = computed(() => store.game?.phase ?? 'player')
-
-/** 展示层派生：阶段只看是否结算；行动方看当前 phase */
 const stageLabel = computed(() => (phase.value === 'over' ? '结算阶段' : '行动阶段'))
-const actorLabel = computed(() => {
-  if (phase.value === 'over') return '—'
-  return phase.value === 'player' ? '玩家' : '对手'
-})
+/** 我方=亮金，对方=冷紫，结算=暗色 */
+const actorTone = computed(() =>
+  phase.value === 'player' ? 'mine' : phase.value === 'ai' ? 'foe' : 'idle',
+)
+const actorLabel = computed(() =>
+  phase.value === 'over' ? '对局结束' : phase.value === 'player' ? '我方观星' : '对手观星',
+)
+const hint = computed(() =>
+  store.thinking ? '对手正在观星…' : store.message,
+)
 
-/** 星尘变化时仅让数字做一次 200ms 颜色脉冲，不闪烁整条资源条 */
+/** 星尘变化时数字做一次 200ms 颜色脉冲，不闪烁整条资源条 */
 const dustPulse = ref(false)
 let pulseTimer: ReturnType<typeof setTimeout> | null = null
 let alive = true
@@ -42,70 +50,148 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="resource-bar panel">
-    <div class="block">
-      <span class="label">星尘</span>
-      <strong class="value gold" :class="{ pulse: dustPulse }">{{ dust }} / {{ CONFIG.dust.max }}</strong>
+    <div class="seg seg-left">
+      <span class="stage-name">{{ stageLabel }}</span>
+      <span class="turn">回合 {{ turn }} / {{ limit }}</span>
     </div>
-    <div class="block">
-      <span class="label">回合</span>
-      <strong class="value">{{ turn }} / {{ limit }}</strong>
-    </div>
-    <div class="block">
-      <span class="label">阶段</span>
-      <strong class="value">{{ stageLabel }}</strong>
-    </div>
-    <div class="block">
-      <span class="label">当前行动方</span>
-      <strong class="value">{{ actorLabel }}</strong>
-    </div>
-    <div class="block actions">
-      <span class="label">本回合行动</span>
-      <span class="flags">
-        <i :class="{ done: actionFlags.main }">主行动</i>
-        <i :class="{ done: actionFlags.spell }">星术</i>
-        <i :class="{ done: actionFlags.swap }">弃抽</i>
+
+    <div class="seg seg-mid">
+      <span class="actor" :class="actorTone">
+        <i class="actor-dot" aria-hidden="true" />
+        {{ actorLabel }}
       </span>
+      <span class="hint" :title="hint">{{ hint }}</span>
     </div>
-    <div class="block grow">
-      <span class="label">提示</span>
-      <span class="hint">{{ store.thinking ? '对手正在观星…' : store.message }}</span>
+
+    <div class="seg seg-right">
+      <div class="stat dust-stat">
+        <span class="label">星尘</span>
+        <strong class="value gold" :class="{ pulse: dustPulse }">{{ dust }}<em>/{{ CONFIG.dust.max }}</em></strong>
+      </div>
+      <div class="stat action-stat">
+        <span class="label">可用行动</span>
+        <strong class="value">{{ available }}<em>/3</em></strong>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
 .resource-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(220px, 2fr) minmax(180px, 1fr);
   align-items: center;
-  gap: 18px;
-  height: 56px;
+  gap: 16px;
+  min-height: 60px;
   padding: 0 20px;
   pointer-events: auto;
+  /* v1.6 统一玻璃拟态，覆盖旧 .panel 厚重底色 */
+  background: var(--glass-panel-bg);
+  border: 1px solid var(--glass-panel-border);
+  border-radius: var(--glass-panel-radius);
+  backdrop-filter: blur(var(--glass-panel-blur));
+  -webkit-backdrop-filter: blur(var(--glass-panel-blur));
+  box-shadow: var(--glass-panel-glow);
+  animation: panel-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.block {
+.seg {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.seg-mid {
+  align-items: center;
+  text-align: center;
+}
+.seg-right {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+}
+.stage-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--ink);
+}
+.turn {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.actor {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 12px;
+  border: 1px solid rgba(183, 156, 255, 0.3);
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  transition: color var(--ease), border-color var(--ease), box-shadow var(--ease);
+}
+.actor-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
+}
+.actor.mine {
+  color: var(--gold);
+  border-color: rgba(255, 217, 138, 0.5);
+  box-shadow: 0 0 14px rgba(255, 217, 138, 0.18);
+}
+.actor.foe {
+  color: var(--violet);
+  border-color: rgba(183, 156, 255, 0.5);
+  box-shadow: 0 0 14px rgba(183, 156, 255, 0.18);
+}
+.actor.idle {
+  color: var(--ink-faint);
+}
+.hint {
+  max-width: 100%;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.block.grow {
-  flex: 1;
-  min-width: 120px;
+.action-stat .value {
+  color: var(--cyan);
 }
 .label {
-  font-size: 10px;
+  font-size: 9px;
   letter-spacing: 1px;
   color: var(--ink-dim);
 }
 .value {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+}
+.value em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--ink-faint);
 }
 .gold {
   color: var(--gold);
 }
-/* 星尘脉冲：只改数字颜色，200ms 后由动画自然回落，不闪整条 */
 .value.pulse {
   animation: dust-flash 200ms ease-out;
 }
@@ -113,26 +199,35 @@ onBeforeUnmount(() => {
   0% { color: #ffffff; text-shadow: 0 0 14px var(--gold); }
   100% { color: var(--gold); text-shadow: none; }
 }
-.flags {
-  display: flex;
-  gap: 5px;
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
-.flags i {
-  font-style: normal;
-  font-size: 9px;
-  padding: 2px 5px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--cyan);
+/* 窄屏三段式压缩：去掉 minmax 下限，避免右段被挤出屏幕 */
+@media (max-width: 768px) {
+  .resource-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 54px;
+    padding: 0 10px;
+  }
+  .seg-mid { flex: 1 1 auto; }
+  .seg-right { flex: 0 0 auto; }
+  .stage-name { font-size: 13px; }
+  .turn { font-size: 9px; }
+  .actor { padding: 2px 8px; font-size: 10px; gap: 5px; }
+  .seg-mid .hint { display: none; }
+  .seg-right { gap: 8px; }
+  .seg { min-width: 0; }
+  .seg-right .label { display: none; }
+  .value { font-size: 14px; }
+  .label { font-size: 8px; }
 }
-.flags i.done {
-  color: var(--ink-faint);
-  border-color: var(--line);
-  text-decoration: line-through;
-}
-.hint {
-  font-size: 11px;
-  color: var(--ink-dim);
-  line-height: 1.3;
+@media (prefers-reduced-motion: reduce) {
+  .resource-bar { animation: none; }
+  .value.pulse { animation: none; }
+  .actor { transition: none; }
 }
 </style>

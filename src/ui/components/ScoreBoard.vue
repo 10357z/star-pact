@@ -20,44 +20,47 @@ const stats = computed(() => {
 <template>
   <div class="score-board panel">
     <div class="level-name">{{ stats.level }}</div>
-    <div class="row">
-      <span>玩家共鸣</span>
-      <strong class="cyan">{{ store.playerScore }}</strong>
+    <div class="score-row mine">
+      <span>我方共鸣</span>
+      <strong>{{ store.playerScore }}</strong>
     </div>
-    <div class="row">
+    <div class="score-row foe">
       <span>对手共鸣</span>
-      <strong class="pink">{{ store.aiScore }}</strong>
+      <strong>{{ store.aiScore }}</strong>
     </div>
+    <div class="sep" aria-hidden="true" />
     <div class="row small">
       <span>连通块 我/敌</span>
       <strong>{{ stats.mine }} / {{ stats.theirs }}</strong>
     </div>
     <div class="row small">
       <span>上次收益</span>
-      <strong :class="stats.delta >= 0 ? 'cyan' : 'pink'">{{ stats.delta >= 0 ? '+' : '' }}{{ stats.delta }}</strong>
+      <strong :class="stats.delta >= 0 ? 'up' : 'down'">{{ stats.delta >= 0 ? '+' : '' }}{{ stats.delta }}</strong>
     </div>
   </div>
 </template>
 
 <style scoped>
 .score-board {
-  width: 168px;
-  padding: 10px 12px;
-  background: var(--bg-panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(14px);
+  width: 176px;
+  padding: 12px 14px;
   pointer-events: auto;
+  background: var(--glass-panel-bg);
+  border: 1px solid var(--glass-panel-border);
+  border-radius: var(--glass-panel-radius);
+  backdrop-filter: blur(var(--glass-panel-blur));
+  -webkit-backdrop-filter: blur(var(--glass-panel-blur));
+  box-shadow: var(--glass-panel-glow);
+  animation: panel-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--stagger-1) both;
 }
 .level-name {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 1px;
   color: var(--ink-dim);
   margin-bottom: 10px;
 }
-.row {
+.score-row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -65,18 +68,45 @@ const stats = computed(() => {
   font-size: 11px;
   color: var(--ink-dim);
 }
+.score-row strong {
+  font-size: 22px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--ease);
+}
+.score-row.mine strong {
+  color: var(--gold);
+  text-shadow: 0 0 12px rgba(255, 217, 138, 0.28);
+}
+.score-row.foe strong {
+  color: var(--violet);
+}
+.sep {
+  height: 1px;
+  margin: 8px 0 4px;
+  background: linear-gradient(90deg, transparent, rgba(183, 156, 255, 0.35), transparent);
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 4px 0;
+  font-size: 11px;
+  color: var(--ink-dim);
+}
 .row strong {
-  font-size: 18px;
+  font-size: 12px;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.row.small strong {
-  font-size: 12px;
+.up { color: var(--cyan); }
+.down { color: var(--danger); }
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
 }
-.cyan {
-  color: var(--cyan) !important;
-}
-.pink {
-  color: #ff9ec7 !important;
+@media (prefers-reduced-motion: reduce) {
+  .score-board { animation: none; }
+  .score-row strong { transition: none; }
 }
 </style>

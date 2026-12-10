@@ -19,34 +19,35 @@ const tasks = computed(() => {
     }
   })
 })
-
+const doneCount = computed(() => tasks.value.filter((t) => t.done).length)
 const targets = computed<SpellTarget[]>(() => store.legalTargetsForSelected())
 
 function targetLabel(target: SpellTarget): string {
-  const base = `(${target.row + 1},${target.col + 1})`
-  if (target.edge !== undefined) return `${base} ${target.edge}边`
-  if (target.hue !== undefined) return `${base} → ${target.hue}`
-  return base
+  const parts = [`(${target.row + 1},${target.col + 1})`]
+  if (target.edge !== undefined) parts.push(`接口 ${target.edge}`)
+  if (target.hue !== undefined) parts.push(`色相 ${target.hue}`)
+  return parts.join(' · ')
 }
 </script>
 
 <template>
   <div class="task-panel panel">
-    <div class="panel-title">星契任务</div>
-    <div class="task-list">
-      <div v-for="task in tasks" :key="task.id" class="task" :class="{ done: task.done }">
-        <span class="mark">{{ task.done ? '✓' : '○' }}</span>
-        <div>
+    <div class="panel-head">
+      <span class="panel-title">星契任务</span>
+      <span class="progress">{{ doneCount }} / {{ tasks.length }}</span>
+    </div>
+    <ul class="task-list">
+      <li v-for="task in tasks" :key="task.id" class="task" :class="{ done: task.done }">
+        <span class="check" aria-hidden="true">{{ task.done ? '✓' : '' }}</span>
+        <span class="task-text">
           <strong>{{ task.title }}</strong>
           <small>{{ task.detail }}</small>
-        </div>
-      </div>
-    </div>
-    <div class="opponent">
-      对手已公示 {{ store.game?.ai.completed.length ?? 0 }} / {{ store.game?.taskCount ?? 0 }}
-    </div>
-    <div v-if="store.pendingSpellUid !== null" class="targets">
-      <div class="panel-title">选择星术目标</div>
+        </span>
+      </li>
+    </ul>
+
+    <div v-if="targets.length > 0" class="targets">
+      <div class="targets-title">星术目标</div>
       <button
         v-for="(target, index) in targets"
         :key="`${target.row}-${target.col}-${target.edge ?? target.hue ?? index}`"
@@ -56,82 +57,136 @@ function targetLabel(target: SpellTarget): string {
       >
         {{ targetLabel(target) }}
       </button>
-      <div v-if="targets.length === 0" class="none">无合法目标</div>
     </div>
+    <div class="foe-progress">对手已达成 {{ store.game?.ai.completed.length ?? 0 }} / {{ tasks.length }}</div>
   </div>
 </template>
 
 <style scoped>
 .task-panel {
-  width: 200px;
-  padding: 10px 12px;
-  background: var(--bg-panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(14px);
+  width: 208px;
+  padding: 12px 14px;
   pointer-events: auto;
-  max-height: 100%;
-  overflow-y: auto;
+  background: var(--glass-panel-bg);
+  border: 1px solid var(--glass-panel-border);
+  border-radius: var(--glass-panel-radius);
+  backdrop-filter: blur(var(--glass-panel-blur));
+  -webkit-backdrop-filter: blur(var(--glass-panel-blur));
+  box-shadow: var(--glass-panel-glow);
+  animation: panel-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--stagger-2) both;
+}
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
 }
 .panel-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 1px;
-  color: var(--ink-dim);
-  margin-bottom: 8px;
+  color: var(--ink);
+}
+.progress {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .task {
   display: flex;
+  align-items: flex-start;
   gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid rgba(150, 180, 255, 0.1);
 }
-.task.done {
-  opacity: 0.55;
-}
-.mark {
-  color: var(--gold);
-  font-size: 13px;
-}
-.task strong {
-  display: block;
-  font-size: 12px;
-}
-.task small {
-  display: block;
-  margin-top: 2px;
-  font-size: 9px;
-  line-height: 1.3;
-  color: var(--ink-dim);
-}
-.opponent {
-  margin-top: 10px;
+.check {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--glass-panel-border);
+  border-radius: 5px;
   font-size: 10px;
+  line-height: 1;
+  color: var(--bg-deep);
+  transition: background var(--ease), border-color var(--ease), box-shadow var(--ease);
+}
+.task.done .check {
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 10px rgba(255, 217, 138, 0.4);
+}
+.task-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.task-text strong {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.task-text small {
+  font-size: 9px;
+  line-height: 1.35;
   color: var(--ink-dim);
+}
+.task.done .task-text strong {
+  color: var(--ink-dim);
+  text-decoration: line-through;
 }
 .targets {
   margin-top: 12px;
-  border-top: 1px solid var(--line);
   padding-top: 10px;
+  border-top: 1px solid var(--glass-panel-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.targets-title {
+  flex: 0 0 100%;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--cyan);
+  margin-bottom: 2px;
 }
 .target-btn {
-  display: block;
-  width: 100%;
-  margin-bottom: 4px;
-  padding: 5px 8px;
-  border: 1px solid var(--line);
+  padding: 4px 7px;
+  border: 1px solid rgba(127, 232, 224, 0.4);
   border-radius: 6px;
-  background: rgba(20, 30, 62, 0.8);
-  color: var(--ink);
-  font-size: 10px;
-  text-align: left;
+  background: rgba(127, 232, 224, 0.07);
+  color: var(--cyan);
+  font-size: 9px;
+  transition: border-color var(--ease), background var(--ease), box-shadow var(--ease);
 }
 .target-btn:hover {
-  border-color: var(--gold);
+  border-color: var(--cyan);
+  background: rgba(127, 232, 224, 0.16);
+  box-shadow: 0 0 12px rgba(127, 232, 224, 0.25);
 }
-.none {
+.foe-progress {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--glass-panel-border);
   font-size: 10px;
   color: var(--ink-faint);
+}
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-panel { animation: none; }
+  .check, .target-btn { transition: none; }
 }
 </style>
