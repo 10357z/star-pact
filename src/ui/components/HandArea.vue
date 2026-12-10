@@ -85,8 +85,8 @@ function cardStyle(row: HandRow, index: number): Record<string, string> {
   const mid = (count - 1) / 2
   const off = index - mid
   const narrow = viewportW.value < 640
-  const spacing = narrow ? 76 : 132
-  const rise = narrow ? 7 : 14
+  const spacing = narrow ? 76 : 120
+  const rise = narrow ? 7 : 12
   const active = isActive(row.card.uid)
   const tx = active ? 0 : off * spacing
   const ty = active ? -12 : off * off * rise
@@ -335,8 +335,8 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 320px;
-  height: 46px;
+  width: 290px;
+  height: 42px;
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -352,19 +352,19 @@ onBeforeUnmount(() => {
 }
 .anchor-core {
   position: absolute;
-  top: 6px;
+  top: 5px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 15px;
+  font-size: 14px;
   color: var(--violet);
   text-shadow: 0 0 12px rgba(183, 156, 255, 0.7);
 }
 .anchor-label {
   position: absolute;
-  top: 24px;
+  top: 21px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 10px;
+  font-size: 9.5px;
   letter-spacing: 3px;
   color: var(--ink-faint);
   white-space: nowrap;
@@ -373,16 +373,16 @@ onBeforeUnmount(() => {
 /* ===== 弧形牌阵 ===== */
 .arc-stage {
   position: relative;
-  height: 172px;
+  height: 156px;
   overflow: visible;
 }
 .card-slot {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 108px;
-  height: 142px;
-  margin: -71px 0 0 -54px;
+  width: 96px;
+  height: 126px;
+  margin: -63px 0 0 -48px;
   transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(var(--scale));
   transform-origin: center 78%;
   transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 240ms ease-out;
@@ -398,9 +398,9 @@ onBeforeUnmount(() => {
 
 .orbit {
   position: absolute;
-  inset: -9px;
+  inset: -7px;
   border: 1px dashed rgba(205, 186, 255, 0.7);
-  border-radius: 22px;
+  border-radius: 18px;
   box-shadow: 0 0 18px rgba(183, 156, 255, 0.28);
   animation: orbit-spin 8s linear infinite;
   pointer-events: none;
@@ -459,7 +459,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 12px 11px 9px;
+  padding: 10px 9px 7px;
 }
 .card-head {
   display: flex;
@@ -467,7 +467,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
 }
 .sigil {
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1;
   color: var(--hue);
   text-shadow: 0 0 10px var(--hue);
@@ -479,9 +479,9 @@ onBeforeUnmount(() => {
 }
 .card-name {
   display: block;
-  margin-top: 5px;
+  margin-top: 4px;
   font-family: var(--font-title-serif);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.04em;
   color: var(--ink);
@@ -490,12 +490,12 @@ onBeforeUnmount(() => {
 
 .ports {
   display: grid;
-  grid-template-columns: 22px 22px 22px;
-  grid-template-rows: 19px 19px 19px;
+  grid-template-columns: 20px 20px 20px;
+  grid-template-rows: 17px 17px 17px;
   align-content: center;
   justify-content: center;
-  margin: 7px 0 4px;
-  font-size: 14px;
+  margin: 6px 0 3px;
+  font-size: 13px;
   line-height: 1;
 }
 .port {
@@ -524,10 +524,10 @@ onBeforeUnmount(() => {
 
 .spell-glyph {
   display: block;
-  margin: 10px 0 6px;
+  margin: 8px 0 4px;
   text-align: center;
-  font-size: 38px;
-  line-height: 56px;
+  font-size: 34px;
+  line-height: 48px;
   color: var(--violet);
   text-shadow: 0 0 18px rgba(183, 156, 255, 0.5);
 }
@@ -537,8 +537,8 @@ onBeforeUnmount(() => {
   line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 10.5px;
-  line-height: 1.4;
+  font-size: 10px;
+  line-height: 1.35;
   color: var(--ink-subtitle);
 }
 .card-foot {
@@ -552,25 +552,25 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   background: linear-gradient(150deg, rgba(255, 217, 138, 0.9), rgba(255, 217, 138, 0.55));
   box-shadow: 0 0 10px rgba(255, 217, 138, 0.25);
 }
 .cost-badge i {
   font-style: normal;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   color: #241a05;
 }
 .lum-dots {
   display: inline-flex;
-  gap: 5px;
+  gap: 4px;
 }
 .pip {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border: 1px solid var(--hue);
   background: transparent;
   transform: rotate(45deg);
@@ -616,8 +616,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: 40px;
-  margin-top: -8px;
+  min-height: 36px;
+  margin-top: -6px;
 }
 .spell-hint {
   position: absolute;

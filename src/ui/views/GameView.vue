@@ -62,7 +62,7 @@ const sideOpen = ref(false)
 }
 .game-view {
   /* 舞台底部预留 = 手牌区高度 + 间隙，4 行棋盘据此等比缩放到手牌区上方 */
-  --board-reserve: 224px;
+  --board-reserve: 180px;
   /* 舞台外的深空兜底：与主菜单同一套材质，避免 canvas 缩小后露出纯色边 */
   background:
     linear-gradient(180deg, rgba(5, 8, 24, 0.35), rgba(16, 24, 58, 0.55) 72%, rgba(10, 16, 42, 0.7)),
@@ -83,7 +83,7 @@ const sideOpen = ref(false)
   top: 0;
   left: 0;
   right: 0;
-  bottom: var(--board-reserve, 224px);
+  bottom: var(--board-reserve, 180px);
 }
 .hud {
   position: absolute;
@@ -109,7 +109,7 @@ const sideOpen = ref(false)
 }
 .bottom {
   position: absolute;
-  bottom: 12px;
+  bottom: 28px;
   left: 50%;
   transform: translateX(-50%);
   width: min(920px, calc(100vw - 32px));
@@ -119,7 +119,7 @@ const sideOpen = ref(false)
 }
 
 @media (max-width: 768px) {
-  .game-view { --board-reserve: 194px; }
+  .game-view { --board-reserve: 176px; }
   .side-toggle {
     position: absolute;
     top: 82px;
