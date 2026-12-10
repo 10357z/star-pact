@@ -412,7 +412,8 @@ onBeforeUnmount(() => {
 }
 .level-card.locked {
   opacity: 0.5;
-  animation: none;
+  /* 复用基础动画的时长/延迟/stagger，只换关键帧：淡入到 .5，且不做位移。 */
+  animation-name: card-enter-locked;
   filter: grayscale(0.72);
   border-color: var(--line);
   background: linear-gradient(135deg, rgba(20, 22, 46, 0.6), rgba(11, 14, 32, 0.62));
@@ -553,6 +554,10 @@ onBeforeUnmount(() => {
 @keyframes card-enter {
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
+}
+@keyframes card-enter-locked {
+  from { opacity: 0; }
+  to { opacity: 0.5; }
 }
 @keyframes track-flow {
   to { stroke-dashoffset: -26; }
