@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { planGreedy } from '../ai/greedy'
 import { planLookahead } from '../ai/lookahead'
 import { planSim } from '../ai/sim'
+import { planAggressive, planDefensive, planDisruptor } from '../ai/styles'
 import { starAt } from '../core/board'
 import { displayScore, createGame, getLevel, LEVELS } from '../core/game'
 import {
@@ -277,11 +278,17 @@ export const useGameStore = defineStore('game', () => {
     beginTurn(state, 'ai', state.turn > 1)
     if (phaseNow(state) !== 'over') {
       const kind = level.value?.aiKind ?? 'greedy'
-      const plan = kind === 'lookahead'
-        ? planLookahead(state, 'ai')
-        : kind === 'sim'
-          ? planSim(state, 'ai')
-          : planGreedy(state, 'ai')
+      const plan = kind === 'defensive'
+        ? planDefensive(state, 'ai')
+        : kind === 'aggressive'
+          ? planAggressive(state, 'ai')
+          : kind === 'disruptor'
+            ? planDisruptor(state, 'ai')
+            : kind === 'lookahead'
+              ? planLookahead(state, 'ai')
+              : kind === 'sim'
+                ? planSim(state, 'ai')
+                : planGreedy(state, 'ai')
 
       if (plan.placeUid !== null && plan.placeCoord !== null && canPlace(state, 'ai', plan.placeUid, plan.placeCoord.row, plan.placeCoord.col)) {
         applyPlace(state, 'ai', plan.placeUid, plan.placeCoord.row, plan.placeCoord.col)

@@ -99,7 +99,7 @@ export interface LevelConfig {
   readonly id: string
   readonly name: string
   readonly size: number
-  readonly aiKind: 'greedy' | 'lookahead' | 'sim'
+  readonly aiKind: 'greedy' | 'lookahead' | 'sim' | 'defensive' | 'aggressive' | 'disruptor'
   readonly turnLimit: number
   readonly taskCount: number
   readonly initialSeals: readonly Coord[]
