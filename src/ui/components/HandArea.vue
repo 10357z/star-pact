@@ -214,8 +214,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="gate-hand">
-    <!-- 星门底层星空纹理：与主菜单同素材，纯装饰、置于卡牌下层，不拦截点击 -->
-    <div class="gate-nebula" aria-hidden="true" />
+    <!-- 星门底层星空纹理：近景静态 + 远景缓慢流动，纯装饰、置于卡牌下层，不拦截点击 -->
+    <div class="gate-nebula gate-nebula-far" aria-hidden="true" />
+    <div class="gate-nebula gate-nebula-near" aria-hidden="true" />
     <div ref="anchorRef" class="gate-anchor" data-gate-anchor aria-hidden="true">
       <span class="anchor-arc" />
       <span class="anchor-core">✦</span>
@@ -314,7 +315,7 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
-/* ===== 星门底层星云纹理：与主菜单同素材，低透明度、边缘柔化，不遮挡卡面 ===== */
+/* ===== 星门底层星云：近景清晰 + 远景缓慢流动，低透明度、边缘柔化，不抢卡牌 ===== */
 .gate-nebula {
   position: absolute;
   left: -3%;
@@ -324,10 +325,22 @@ onBeforeUnmount(() => {
   z-index: 0;
   pointer-events: none;
   background: url('/assets/menu-nebula.png') center 58% / cover no-repeat;
-  opacity: 0.18;
   border-radius: 46% 46% 20px 20px / 55% 55% 20px 20px;
   -webkit-mask-image: radial-gradient(ellipse 76% 86% at 50% 62%, #000 34%, rgba(0, 0, 0, 0.6) 70%, transparent 100%);
   mask-image: radial-gradient(ellipse 76% 86% at 50% 62%, #000 34%, rgba(0, 0, 0, 0.6) 70%, transparent 100%);
+}
+.gate-nebula-near {
+  opacity: 0.15;
+}
+.gate-nebula-far {
+  opacity: 0.1;
+  filter: blur(3px) saturate(1.3);
+  background-size: 118% 118%;
+  animation: nebula-drift 26s ease-in-out infinite alternate;
+}
+@keyframes nebula-drift {
+  from { transform: translate3d(-1.5%, 0, 0) scale(1); }
+  to { transform: translate3d(1.5%, -1%, 0) scale(1.05); }
 }
 
 /* ===== 玩家星门锚点 ===== */
@@ -422,7 +435,7 @@ onBeforeUnmount(() => {
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 8px color-mix(in srgb, var(--hue) 22%, transparent));
   animation: card-appear 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   animation-delay: var(--delay);
-  transition: filter 200ms ease-out;
+  transition: filter 200ms ease-out, transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes card-appear {
   from { opacity: 0; transform: translateY(26px); }
@@ -459,23 +472,29 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 10px 9px 7px;
+  padding: 9px 9px 7px;
 }
 .card-head {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  flex: 0 0 22px;
 }
 .sigil {
-  font-size: 18px;
+  font-size: 19px;
   line-height: 1;
   color: var(--hue);
-  text-shadow: 0 0 10px var(--hue);
+  text-shadow: 0 0 8px var(--hue), 0 0 18px var(--hue), 0 0 28px color-mix(in srgb, var(--hue) 55%, transparent);
 }
 .type-label {
   font-size: 10px;
-  letter-spacing: 1px;
-  color: var(--ink-dim);
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--ink);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--hue) 70%, transparent);
 }
 .card-name {
   display: block;
@@ -490,34 +509,36 @@ onBeforeUnmount(() => {
 
 .ports {
   display: grid;
-  grid-template-columns: 20px 20px 20px;
-  grid-template-rows: 17px 17px 17px;
+  grid-template-columns: 24px 24px 24px;
+  grid-template-rows: 21px 21px 21px;
   align-content: center;
   justify-content: center;
   margin: 6px 0 3px;
-  font-size: 13px;
+  font-size: 17px;
+  font-weight: 700;
   line-height: 1;
 }
 .port {
   font-style: normal;
   text-align: center;
   color: var(--ink-faint);
-  opacity: 0.32;
+  opacity: 0.34;
   transition: color var(--ease), opacity var(--ease), text-shadow var(--ease);
 }
 .port.open {
   color: var(--hue);
   opacity: 1;
-  text-shadow: 0 0 8px var(--hue);
+  text-shadow: 0 0 10px var(--hue), 0 0 18px color-mix(in srgb, var(--hue) 60%, transparent);
 }
 .port.up { grid-area: 1 / 2; }
 .port.left { grid-area: 2 / 1; }
 .core {
   grid-area: 2 / 2;
   text-align: center;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--hue);
-  opacity: 0.85;
+  opacity: 0.9;
+  text-shadow: 0 0 8px var(--hue);
 }
 .port.right { grid-area: 2 / 3; }
 .port.down { grid-area: 3 / 2; }
@@ -586,7 +607,8 @@ onBeforeUnmount(() => {
 }
 
 .card:hover:not(.disabled):not(.active) {
-  filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 16px color-mix(in srgb, var(--hue) 55%, transparent));
+  transform: translateY(-5px);
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 20px color-mix(in srgb, var(--hue) 65%, transparent));
 }
 .card.active .card-edge {
   opacity: 0.95;
@@ -641,15 +663,16 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
   .gate-hand { padding-top: 18px; }
-  .gate-nebula { opacity: 0.13; }
+  .gate-nebula-near { opacity: 0.11; }
+  .gate-nebula-far { opacity: 0.08; }
   .gate-anchor { height: 38px; }
   .gate-anchor .anchor-label { top: 18px; }
   .arc-stage { height: 146px; }
   .card-slot { width: 78px; height: 112px; margin: -56px 0 0 -39px; }
-  .card-body { padding: 9px 7px 6px; }
-  .sigil { font-size: 17px; }
+  .card-body { padding: 8px 7px 6px; }
+  .sigil { font-size: 18px; }
   .card-name { font-size: 12px; }
-  .ports { grid-template-columns: 18px 18px 18px; grid-template-rows: 15px 15px 15px; font-size: 11px; margin: 4px 0 2px; }
+  .ports { grid-template-columns: 21px 21px 21px; grid-template-rows: 18px 18px 18px; font-size: 14px; margin: 4px 0 2px; }
   .spell-glyph { font-size: 28px; line-height: 42px; margin: 6px 0 3px; }
   .card-desc { font-size: 8.5px; }
   .cost-badge { width: 20px; height: 20px; }
@@ -660,7 +683,9 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .card-slot { transition: none; }
   .orbit { animation: none; }
-  .card { animation: none; }
+  .card { animation: none; transition: none; }
+  .card:hover:not(.disabled):not(.active) { transform: none; }
+  .gate-nebula-far { animation: none; }
   .card.guided { animation: none; filter: drop-shadow(0 0 12px rgba(183, 156, 255, 0.8)); }
 }
 </style>

@@ -6,6 +6,7 @@ import ResourceBar from '../components/ResourceBar.vue'
 import HandArea from '../components/HandArea.vue'
 import GateTrack from '../components/GateTrack.vue'
 import BoardCellHints from '../components/BoardCellHints.vue'
+import StarTokens from '../components/StarTokens.vue'
 import TaskPanel from '../components/TaskPanel.vue'
 import ScoreBoard from '../components/ScoreBoard.vue'
 import ResultModal from '../components/ResultModal.vue'
@@ -22,6 +23,7 @@ const sideOpen = ref(false)
          底部预留高度让 4 行格子完整露出，不进入手牌区。Three.js 相机/场景不变。 -->
     <div class="board-stage">
       <StarBoard />
+      <StarTokens />
       <BoardCellHints />
     </div>
     <FeedbackLayer />

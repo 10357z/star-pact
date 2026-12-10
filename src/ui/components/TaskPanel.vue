@@ -38,7 +38,7 @@ function targetLabel(target: SpellTarget): string {
     </div>
     <ul class="task-list">
       <li v-for="task in tasks" :key="task.id" class="task" :class="{ done: task.done }">
-        <span class="check" aria-hidden="true">{{ task.done ? '✓' : '' }}</span>
+        <span class="check" aria-hidden="true">{{ task.done ? '✦' : '' }}</span>
         <span class="task-text">
           <strong>{{ task.title }}</strong>
           <small>{{ task.detail }}</small>
@@ -84,10 +84,11 @@ function targetLabel(target: SpellTarget): string {
   margin-bottom: 10px;
 }
 .panel-title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 1px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
   color: var(--ink);
+  text-shadow: 0 0 12px rgba(183, 156, 255, 0.3);
 }
 .progress {
   font-size: 11px;
@@ -100,52 +101,54 @@ function targetLabel(target: SpellTarget): string {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 .task {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 9px;
 }
 .check {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: -1px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--glass-panel-border);
-  border-radius: 5px;
-  font-size: 10px;
+  border-radius: 50%;
+  font-size: 13px;
   line-height: 1;
   color: var(--bg-deep);
-  transition: background var(--ease), border-color var(--ease), box-shadow var(--ease);
+  transition: border-color var(--ease), box-shadow var(--ease), transform var(--ease);
 }
 .task.done .check {
-  background: var(--gold);
-  border-color: var(--gold);
-  box-shadow: 0 0 10px rgba(255, 217, 138, 0.4);
+  border-color: transparent;
+  color: var(--gold);
+  font-size: 17px;
+  text-shadow: 0 0 8px rgba(255, 217, 138, 0.9), 0 0 16px rgba(255, 217, 138, 0.55);
+  transform: rotate(-12deg);
 }
 .task-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 .task-text strong {
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 700;
+  letter-spacing: 0.5px;
   color: var(--ink);
 }
 .task-text small {
   font-size: 9px;
-  line-height: 1.35;
-  color: var(--ink-dim);
+  line-height: 1.4;
+  color: var(--ink-faint);
 }
 .task.done .task-text strong {
   color: var(--ink-dim);
-  text-decoration: line-through;
 }
 .targets {
   margin-top: 12px;

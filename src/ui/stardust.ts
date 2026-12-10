@@ -41,8 +41,10 @@ export function createStardustLayer(canvas: HTMLCanvasElement): StardustHandle {
 
   function burst(x: number, y: number, color = '190, 170, 255', count = 26): void {
     if (reduceMotion || ctx === null) return
-    for (let i = 0; i < count; i += 1) {
-      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3
+    // 移动端降低粒子数量，避免密集落子时掉帧。
+    const total = window.innerWidth < 640 ? Math.max(6, Math.round(count * 0.55)) : count
+    for (let i = 0; i < total; i += 1) {
+      const angle = (Math.PI * 2 * i) / total + Math.random() * 0.3
       const speed = Math.random() * 1.6 + 0.6
       const life = Math.floor(Math.random() * 24 + 30)
       sparks.push({

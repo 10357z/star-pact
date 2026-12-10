@@ -54,19 +54,21 @@ const stats = computed(() => {
   animation: panel-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--stagger-1) both;
 }
 .level-name {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: var(--ink-dim);
-  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--ink);
+  text-shadow: 0 0 12px rgba(183, 156, 255, 0.28);
+  margin-bottom: 14px;
 }
 .score-row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 5px 0;
+  padding: 7px 0;
   font-size: 11px;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
+  letter-spacing: 0.5px;
 }
 .score-row strong {
   font-size: 22px;
@@ -83,16 +85,16 @@ const stats = computed(() => {
 }
 .sep {
   height: 1px;
-  margin: 8px 0 4px;
-  background: linear-gradient(90deg, transparent, rgba(183, 156, 255, 0.35), transparent);
+  margin: 10px 0 6px;
+  background: linear-gradient(90deg, transparent, rgba(183, 156, 255, 0.4), transparent);
 }
 .row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 4px 0;
+  padding: 6px 0;
   font-size: 11px;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
 }
 .row strong {
   font-size: 12px;

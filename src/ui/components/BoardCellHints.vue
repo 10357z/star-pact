@@ -7,7 +7,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { canPlace, legalSpellTargets } from '../../core/rules'
-import type { GameState } from '../../core/types'
+import { getCardDef } from '../../data/cards'
+import type { GameState, Hue } from '../../core/types'
 
 const store = useGameStore()
 const host = ref<HTMLDivElement | null>(null)
@@ -27,6 +28,7 @@ interface Hint {
   readonly y: number
   readonly radius: number
   readonly tone: 'place' | 'spell' | 'dim'
+  readonly hue: Hue | null
 }
 
 function project(row: number, col: number, size: number, w: number, h: number): { x: number; y: number; radius: number } {
@@ -55,12 +57,15 @@ const hints = computed<Hint[]>(() => {
   const result: Hint[] = []
 
   if (starUid !== null) {
-    // 星卡：仅可落子的空格画淡金/淡紫呼吸圈，非法格不高亮
+    // 星卡：合法空格按选中卡色系（曦光金 / 潮汐青 / 幽影紫）画柔和脉动辉光
+    const inst = state.player.hand.find((card) => card.uid === starUid)
+    const def = inst === undefined ? null : getCardDef(inst.defId)
+    const hue: Hue = def !== null && def.kind === 'star' ? def.hue : 'dawn'
     for (let r = 0; r < size; r += 1) {
       for (let c = 0; c < size; c += 1) {
         if (!canPlace(state, 'player', starUid, r, c)) continue
         const p = project(r, c, size, w, h)
-        result.push({ key: `p-${r}-${c}`, x: p.x, y: p.y, radius: p.radius, tone: 'place' })
+        result.push({ key: `p-${r}-${c}`, x: p.x, y: p.y, radius: p.radius, tone: 'place', hue })
       }
     }
     return result
@@ -81,6 +86,7 @@ const hints = computed<Hint[]>(() => {
         y: p.y,
         radius: p.radius,
         tone: ok ? 'spell' : 'dim',
+        hue: null,
       })
     }
   }
@@ -111,7 +117,7 @@ onBeforeUnmount(() => {
       v-for="hint in hints"
       :key="hint.key"
       class="hint"
-      :class="hint.tone"
+      :class="[hint.tone, hint.hue ?? '']"
       :style="{
         left: `${hint.x}px`,
         top: `${hint.y}px`,
@@ -138,31 +144,38 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   border-radius: 14px;
 }
-/* 星卡可落点：淡金/淡紫呼吸圈 */
+/* 星卡可落点：格内淡填充辉光 + 细边框脉动，按选中卡色系统一 */
 .hint.place {
-  border: 1.5px solid rgba(255, 217, 138, 0.85);
-  background: radial-gradient(circle, rgba(255, 217, 138, 0.10), rgba(183, 156, 255, 0.05) 70%, transparent);
-  box-shadow: 0 0 16px rgba(255, 217, 138, 0.35), inset 0 0 12px rgba(183, 156, 255, 0.18);
-  animation: breathe 1.8s ease-in-out infinite;
+  --hc: 255, 217, 138;
+  --hc-core: 255, 236, 190;
+  border: 1px solid rgba(var(--hc), 0.62);
+  border-radius: 13px;
+  background: radial-gradient(circle, rgba(var(--hc), 0.16) 0%, rgba(var(--hc), 0.06) 62%, transparent 86%);
+  box-shadow: inset 0 0 14px rgba(var(--hc), 0.16), 0 0 14px rgba(var(--hc), 0.18);
+  animation: hint-pulse 1.8s ease-in-out infinite;
 }
-/* 星术合法目标：青色光圈 */
+.hint.place.dawn { --hc: 255, 217, 138; --hc-core: 255, 236, 190; }
+.hint.place.tide { --hc: 127, 232, 224; --hc-core: 214, 255, 252; }
+.hint.place.shade { --hc: 183, 156, 255; --hc-core: 226, 214, 255; }
+/* 星术合法目标：青色脉动辉光 */
 .hint.spell {
-  border: 1.5px solid rgba(127, 232, 224, 0.9);
-  background: radial-gradient(circle, rgba(127, 232, 224, 0.12), transparent 72%);
-  box-shadow: 0 0 18px rgba(127, 232, 224, 0.4), inset 0 0 12px rgba(127, 232, 224, 0.2);
-  animation: breathe 1.8s ease-in-out infinite;
+  --hc: 127, 232, 224;
+  border: 1px solid rgba(var(--hc), 0.8);
+  background: radial-gradient(circle, rgba(var(--hc), 0.14), transparent 72%);
+  box-shadow: 0 0 16px rgba(var(--hc), 0.32), inset 0 0 12px rgba(var(--hc), 0.2);
+  animation: hint-pulse 1.8s ease-in-out infinite;
 }
 /* 星术非法格：压暗 */
 .hint.dim {
   border: 1px solid rgba(10, 14, 34, 0.5);
   background: rgba(4, 7, 20, 0.42);
 }
-@keyframes breathe {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 1; }
+@keyframes hint-pulse {
+  0%, 100% { opacity: 0.55; border-color: rgba(var(--hc), 0.4); }
+  50% { opacity: 1; border-color: rgba(var(--hc), 0.85); }
 }
 @media (prefers-reduced-motion: reduce) {
   .hint.place,
-  .hint.spell { animation: none; opacity: 0.85; }
+  .hint.spell { animation: none; opacity: 0.85; border-color: rgba(var(--hc), 0.7); }
 }
 </style>

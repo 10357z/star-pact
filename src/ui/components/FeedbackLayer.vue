@@ -8,7 +8,8 @@ import { useGameStore } from '../../state/store'
 import { canPlace, legalSpellTargets } from '../../core/rules'
 import { getCardDef } from '../../data/cards'
 import { createStardustLayer, type StardustHandle } from '../stardust'
-import type { Coord } from '../../core/types'
+import { markPlayerPlace } from '../placeSignal'
+import type { Coord, Hue } from '../../core/types'
 
 const store = useGameStore()
 const fxCanvas = ref<HTMLCanvasElement | null>(null)
@@ -31,6 +32,7 @@ interface Effect {
   readonly size: number
   readonly label: string
   readonly tone: 'star' | 'spell'
+  readonly hue: Hue
 }
 interface PendingAction {
   readonly uid: string
@@ -38,6 +40,7 @@ interface PendingAction {
   readonly coord: Coord
   readonly cardRect: DOMRect
   readonly cardName: string
+  readonly hue: Hue
   readonly cardClone: HTMLElement
 }
 
@@ -90,16 +93,16 @@ function fxPoint(clientX: number, clientY: number): { x: number; y: number } {
   return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) }
 }
 
-function shakeCard(card: HTMLElement): void {
+function rejectCard(card: HTMLElement): void {
   if (reduce) return
   card.animate([
-    { transform: 'translateX(0)' },
-    { transform: 'translateX(-4px)' },
-    { transform: 'translateX(4px)' },
-    { transform: 'translateX(-3px)' },
-    { transform: 'translateX(3px)' },
-    { transform: 'translateX(0)' },
-  ], { duration: 220, easing: 'ease-out' })
+    { transform: 'translateX(0)', filter: 'drop-shadow(0 0 0 rgba(255,107,122,0))' },
+    { transform: 'translateX(-4px)', filter: 'drop-shadow(0 0 12px rgba(255,107,122,0.95))' },
+    { transform: 'translateX(4px)', filter: 'drop-shadow(0 0 12px rgba(255,107,122,0.9))' },
+    { transform: 'translateX(-3px)', filter: 'drop-shadow(0 0 8px rgba(255,107,122,0.6))' },
+    { transform: 'translateX(3px)', filter: 'drop-shadow(0 0 6px rgba(255,107,122,0.4))' },
+    { transform: 'translateX(0)', filter: 'drop-shadow(0 0 0 rgba(255,107,122,0))' },
+  ], { duration: 240, easing: 'ease-out' })
 }
 
 function shakeScreen(): void {
@@ -112,9 +115,9 @@ function shakeScreen(): void {
   window.setTimeout(() => root.classList.remove('v17-shake'), 260)
 }
 
-function pushEffect(x: number, y: number, radius: number, label: string, tone: Effect['tone']): void {
+function pushEffect(x: number, y: number, radius: number, label: string, tone: Effect['tone'], hue: Hue): void {
   const id = ++seq
-  effects.value.push({ id, x, y, size: Math.max(36, radius * 3.4), label, tone })
+  effects.value.push({ id, x, y, size: Math.max(40, radius * 3.8), label, tone, hue })
   window.setTimeout(() => {
     effects.value = effects.value.filter((effect) => effect.id !== id)
   }, 320)
@@ -156,13 +159,17 @@ function resolveAction(action: PendingAction): void {
   const center = cellCenter(action.coord, rect, state.size)
   flyCard(action, center.x, center.y, () => {
     const point = fxPoint(center.x, center.y)
-    fx?.burst(point.x, point.y)
+    // 落子主效果改为星环冲击波 + 星体标记（StarTokens 由 placeSignal 在此时序揭示）。
+    // 星尘仅作飘字的少量尾迹，不再是零散散点主效果。
+    const tint: Record<Hue, string> = { dawn: '255, 217, 138', tide: '127, 232, 224', shade: '183, 156, 255' }
+    fx?.burst(point.x, point.y, tint[action.hue], reduce ? 0 : 10)
     pushEffect(
       center.x,
       center.y,
       center.radius,
       action.kind === 'star' ? '星体就位' : `${action.cardName} · 星术触发`,
       action.kind,
+      action.hue,
     )
     if (action.kind === 'star') shakeScreen()
   })
@@ -197,6 +204,9 @@ function onCapture(event: MouseEvent): void {
   const legal = kind === 'star'
     ? canPlace(state, 'player', uid, coord.row, coord.col)
     : legalSpellTargets(state, 'player', uid).some((t) => t.row === coord.row && t.col === coord.col)
+  const inst = state.player.hand.find((c) => c.uid === uid)
+  const def = inst === undefined ? null : getCardDef(inst.defId)
+  const hue: Hue = def !== null && def.kind === 'star' ? def.hue : 'shade'
 
   const cardRect = card.getBoundingClientRect()
   const clone = card.cloneNode(true) as HTMLElement
@@ -212,14 +222,15 @@ function onCapture(event: MouseEvent): void {
     coord,
     cardRect,
     cardName: cardName(uid),
+    hue,
     cardClone: clone,
   }
   if (!legal) {
-    shakeCard(card)
-    const point = fxPoint(event.clientX, event.clientY)
-    fx?.burst(point.x, point.y, '255, 110, 120', 12)
+    rejectCard(card)
     return
   }
+  // 落子合法：标记该星体需等待「飞卡 + 星环」完成后再显现（星术不改棋盘星体，无需标记）。
+  if (kind === 'star' && !reduce) markPlayerPlace(uid, 540)
   // 让原始 click 先完成判定与状态更新，再用快照决定是否播放成功反馈。
   window.setTimeout(() => resolveAction(action), 0)
 }
@@ -276,10 +287,12 @@ watch([() => store.selectedUid, () => store.pendingSpellUid], ([selected, spell]
         v-for="effect in effects"
         :key="effect.id"
         class="v17-effect"
+        :class="[effect.tone, effect.hue]"
         :style="{ left: `${effect.x}px`, top: `${effect.y}px`, '--ring-size': `${effect.size}px` }"
       >
-        <span class="v17-ring" :class="effect.tone" />
-        <span class="v17-label" :class="effect.tone">{{ effect.label }}</span>
+        <span class="v17-ring" />
+        <span class="v17-ring v17-ring-inner" />
+        <span class="v17-label">{{ effect.label }}</span>
       </div>
     </div>
   </Teleport>
@@ -315,53 +328,74 @@ watch([() => store.selectedUid, () => store.pendingSpellUid], ([selected, spell]
   z-index: 4;
   transform: translate(-50%, -50%);
   pointer-events: none;
+  --fx: 255, 217, 138;
+  --fx-core: 255, 238, 198;
 }
+.v17-effect.tide { --fx: 127, 232, 224; --fx-core: 220, 255, 252; }
+.v17-effect.shade,
+.v17-effect.spell { --fx: 183, 156, 255; --fx-core: 228, 216, 255; }
+
+/* 厚实星环冲击波：外环柔化扩散 + 内环渐亮，边缘带淡辉光 */
 .v17-ring {
   position: absolute;
   left: 50%;
   top: 50%;
   width: var(--ring-size);
   height: var(--ring-size);
-  border: 1px solid rgba(255, 226, 168, 0.85);
+  border: 2px solid rgba(var(--fx), 0.82);
   border-radius: 50%;
-  box-shadow: 0 0 18px rgba(255, 217, 138, 0.45);
-  animation: v17-ring 260ms ease-out forwards;
+  background: radial-gradient(circle, transparent 52%, rgba(var(--fx), 0.16) 70%, rgba(var(--fx), 0.05) 84%, transparent 92%);
+  box-shadow:
+    0 0 22px rgba(var(--fx), 0.5),
+    0 0 44px rgba(var(--fx), 0.22),
+    inset 0 0 18px rgba(var(--fx), 0.3);
+  filter: blur(0.4px);
+  animation: v17-ring 280ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
 }
-.v17-ring.spell {
-  border-color: rgba(183, 156, 255, 0.9);
-  box-shadow: 0 0 18px rgba(183, 156, 255, 0.5);
+.v17-ring-inner {
+  border-width: 1px;
+  border-color: rgba(var(--fx-core), 0.7);
+  animation: v17-ring-inner 280ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
 }
+
+/* 浮动提示：衬线字 + 微弱外发光 + 缓慢上浮淡出 */
 .v17-label {
   position: absolute;
   left: 50%;
-  top: -14px;
+  top: -16px;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-size: 12px;
+  font-family: var(--font-title-serif);
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 2px;
-  color: rgba(255, 236, 196, 0.92);
-  text-shadow: 0 0 10px rgba(255, 217, 138, 0.5);
+  color: rgba(var(--fx-core), 0.96);
+  text-shadow:
+    0 0 6px rgba(var(--fx), 0.85),
+    0 0 16px rgba(var(--fx), 0.5),
+    0 1px 2px rgba(5, 8, 24, 0.8);
   animation: v17-float 300ms ease-out forwards;
 }
-.v17-label.spell {
-  color: rgba(216, 201, 255, 0.94);
-  text-shadow: 0 0 10px rgba(183, 156, 255, 0.55);
-}
+
 @keyframes v17-ring {
-  from { transform: translate(-50%, -50%) scale(0.35); opacity: 0.9; }
-  to { transform: translate(-50%, -50%) scale(1.9); opacity: 0; }
+  from { transform: translate(-50%, -50%) scale(0.32); opacity: 0; }
+  35% { opacity: 0.95; }
+  to { transform: translate(-50%, -50%) scale(1.85); opacity: 0; }
+}
+@keyframes v17-ring-inner {
+  from { transform: translate(-50%, -50%) scale(0.2); opacity: 0; }
+  40% { opacity: 0.8; }
+  to { transform: translate(-50%, -50%) scale(1.3); opacity: 0; }
 }
 @keyframes v17-float {
-  from { transform: translate(-50%, 4px); opacity: 0; }
+  from { transform: translate(-50%, 6px); opacity: 0; }
   25% { opacity: 1; }
-  to { transform: translate(-50%, -22px); opacity: 0; }
+  to { transform: translate(-50%, -26px); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .v17-ring,
-  .v17-label {
-    animation: none;
-    opacity: 0.75;
-  }
+  .v17-ring-inner { animation: none; opacity: 0.55; }
+  .v17-label { animation: none; opacity: 0.9; }
 }
 </style>
 
