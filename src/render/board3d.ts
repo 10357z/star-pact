@@ -4,6 +4,7 @@ import { EDGE_DELTA, EDGES, linkedAt } from '../core/connectivity'
 import type { Coord, Faction, GameState, Hue, PlacedStar } from '../core/types'
 import { createFlowMaterial, updateFlowTime } from './materials/flowLine'
 import { createHoloMaterial, createNoiseTexture, setHoloState, updateHoloTime } from './materials/holoCard'
+import { createCellTextures, createFrameTexture, type CellTextureSet } from './materials/boardSkin'
 
 const HUE_COLOR: Record<Hue, string> = {
   dawn: '#ffd98a',
@@ -35,20 +36,20 @@ export class Board3D {
   private readonly cardGeometry = new THREE.PlaneGeometry(1, 1)
   private readonly pipGeometry = new THREE.SphereGeometry(1, 8, 6)
   private readonly borderGeometry = new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1))
-  private readonly cellMaterial = new THREE.MeshBasicMaterial({
-    color: '#101a3a',
+  /** 暗金符文战场纹理（普通格 / 四角符文格），仅外观，不参与判定。 */
+  private readonly cellTextures: CellTextureSet = createCellTextures()
+  private readonly frameTexture = createFrameTexture()
+  private readonly frameMaterial = new THREE.MeshBasicMaterial({
+    map: this.frameTexture,
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.96,
     side: THREE.DoubleSide,
+    depthWrite: false,
   })
-  private readonly sealedMaterial = new THREE.MeshBasicMaterial({
-    color: '#3a1f4d',
-    transparent: true,
-    opacity: 0.82,
-    side: THREE.DoubleSide,
-  })
-  private readonly borderMaterial = new THREE.LineBasicMaterial({ color: '#46639c', transparent: true, opacity: 0.7 })
+  /** 压暗金低亮的格边细线，替代原蓝色描边。 */
+  private readonly borderMaterial = new THREE.LineBasicMaterial({ color: '#8a7448', transparent: true, opacity: 0.5 })
   private readonly flowMaterial = createFlowMaterial(new THREE.Color('#8fe9ff'))
+  private frameMesh: THREE.Mesh | null = null
   private lineMesh: THREE.LineSegments | null = null
   private size = 0
   private cell = 1.2
@@ -75,6 +76,7 @@ export class Board3D {
     this.root.clear()
     this.cellMeshes.length = 0
     this.pickMeshes.length = 0
+    this.frameMesh = null
     this.starVisuals.forEach((visual) => visual.material.dispose())
     this.starVisuals.clear()
     if (this.lineMesh !== null) {
@@ -92,7 +94,9 @@ export class Board3D {
     for (let r = 0; r < size; r += 1) {
       for (let c = 0; c < size; c += 1) {
         const position = this.worldOf(r, c)
-        const mesh = new THREE.Mesh(this.cardGeometry, this.cellMaterial.clone())
+        // 四角格使用带克制符文圆的纹理，其余格使用干净石板纹理。
+        const corner = (r === 0 || r === size - 1) && (c === 0 || c === size - 1)
+        const mesh = new THREE.Mesh(this.cardGeometry, this.makeCellMaterial(corner))
         mesh.scale.set(this.cell * 0.9, this.cell * 0.9, 1)
         mesh.position.copy(position)
         mesh.userData.row = r
@@ -117,6 +121,27 @@ export class Board3D {
         this.root.add(border)
       }
     }
+
+    // 黑铁暗金外框：outer 尺寸对准格子矩阵外沿，纹理中心已挖空，边框正好包在格子外围。
+    // frame 纹理 inner 挖空占比 0.062*2，故 mesh 边长 = 棋盘可见宽 / (1 - 0.062*2)。
+    const boardSpan = (this.cell * 0.9) * size + (this.cell - this.cell * 0.9)
+    const frameSpan = boardSpan / (1 - 0.062 * 2)
+    this.frameMesh = new THREE.Mesh(this.cardGeometry, this.frameMaterial)
+    this.frameMesh.scale.set(frameSpan, frameSpan, 1)
+    this.frameMesh.position.z = -0.05
+    this.root.add(this.frameMesh)
+  }
+
+  /** 依据格子位置选择普通石板 / 四角符文纹理；封锁态通过 color 叠色表现，不改判定。 */
+  private makeCellMaterial(corner: boolean): THREE.MeshBasicMaterial {
+    return new THREE.MeshBasicMaterial({
+      map: corner ? this.cellTextures.corner : this.cellTextures.plain,
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.94,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
   }
 
   private stateSignature(state: GameState): string {
@@ -234,7 +259,8 @@ export class Board3D {
         const mesh = this.cellMeshes[r * state.size + c]
         if (mesh !== undefined) {
           const material = mesh.material as THREE.MeshBasicMaterial
-          material.color.set(state.turn < cell.sealedUntilPlayerTurn ? '#63386e' : '#101a3a')
+          // 纹理原色为浅，正常态用白色 tint 保持原样；封锁态用暗紫叠色压暗石板。
+          material.color.set(state.turn < cell.sealedUntilPlayerTurn ? '#7d5a92' : '#ffffff')
         }
         if (cell.star !== null) this.starVisuals.set(cell.star.uid, this.createStarVisual(cell.star))
       }
@@ -302,10 +328,12 @@ export class Board3D {
     this.cardGeometry.dispose()
     this.pipGeometry.dispose()
     this.borderGeometry.dispose()
-    this.cellMaterial.dispose()
     this.pickMaterial.dispose()
-    this.sealedMaterial.dispose()
     this.borderMaterial.dispose()
+    this.cellTextures.plain.dispose()
+    this.cellTextures.corner.dispose()
+    this.frameTexture.dispose()
+    this.frameMaterial.dispose()
     this.flowMaterial.dispose()
     this.noise.dispose()
     this.scene.remove(this.root)
