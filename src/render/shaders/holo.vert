@@ -1,6 +1,4 @@
-attribute vec3 position;
-attribute vec3 normal;
-attribute vec2 uv;
+precision mediump float;
 
 uniform float uTime;
 uniform float uHover;

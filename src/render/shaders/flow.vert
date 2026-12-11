@@ -1,4 +1,5 @@
-attribute vec3 position;
+precision mediump float;
+
 attribute float aT;
 attribute float aSeed;
 

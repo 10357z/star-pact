@@ -1,5 +1,5 @@
-attribute vec3 position;
-attribute vec2 uv;
+precision mediump float;
+
 varying vec2 vUv;
 
 void main() {
