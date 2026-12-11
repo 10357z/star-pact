@@ -17,10 +17,12 @@ export interface SceneHandle {
 export function createScene(host: HTMLElement): SceneHandle {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
-    alpha: false,
+    alpha: true,
     powerPreference: 'high-performance',
   })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
+  // 对局背景改由 GameView 的整屏写实星云图承载；canvas 透明，星体/连线照常绘制其上。
+  renderer.setClearColor(0x000000, 0)
   renderer.autoClear = false
   renderer.domElement.style.width = '100%'
   renderer.domElement.style.height = '100%'
@@ -71,8 +73,7 @@ export function createScene(host: HTMLElement): SceneHandle {
     backgroundMaterial.uniforms.uTime.value = elapsed
     for (const callback of callbacks) callback(delta, elapsed)
     renderer.clear()
-    renderer.render(bgScene, bgCamera)
-    renderer.clearDepth()
+    // 背景星云使用 CSS 整屏图，canvas 保持透明；仅渲染棋盘/星体/连线。
     renderer.render(scene, camera)
   }
   frame()

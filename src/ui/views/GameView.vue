@@ -77,10 +77,11 @@ const sideOpen = ref(false)
 .game-view {
   /* 舞台底部预留 = 手牌区高度 + 间隙，4 行棋盘据此等比缩放到手牌区上方 */
   --board-reserve: 180px;
-  /* 舞台外的深空兜底：与主菜单同一套材质，避免 canvas 缩小后露出纯色边 */
+  /* 整屏写实深蓝紫星云：斜向亮星河 + 紫雾 + 星点，canvas 透明叠放其上。
+     顶部/底部各叠一层柔和暗角，保证面板文字与手牌在亮星云上仍清晰。 */
   background:
-    linear-gradient(180deg, rgba(5, 8, 24, 0.35), rgba(16, 24, 58, 0.55) 72%, rgba(10, 16, 42, 0.7)),
-    url('/assets/menu-nebula.png') center 62% / cover no-repeat,
+    linear-gradient(180deg, rgba(4, 6, 18, 0.42) 0%, rgba(4, 6, 18, 0.1) 22%, rgba(4, 6, 18, 0.12) 74%, rgba(4, 6, 18, 0.5) 100%),
+    url('/assets/battle-nebula.jpg') center center / cover no-repeat,
     var(--bg-deep);
 }
 /* v4.0 背景微动：低透明度星云缓慢流动，置于最底层不抢卡牌焦点 */
@@ -90,8 +91,8 @@ const sideOpen = ref(false)
   inset: -6%;
   z-index: 0;
   pointer-events: none;
-  background: url('/assets/menu-nebula.png') center 55% / 120% 120% no-repeat;
-  opacity: 0.1;
+  background: url('/assets/battle-nebula.jpg') center 55% / 118% 118% no-repeat;
+  opacity: 0.09;
   filter: blur(6px) saturate(1.2);
   -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 46%, #000 20%, transparent 78%);
   mask-image: radial-gradient(ellipse 70% 60% at 50% 46%, #000 20%, transparent 78%);

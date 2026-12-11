@@ -4,7 +4,7 @@ import { EDGE_DELTA, EDGES, linkedAt } from '../core/connectivity'
 import type { Coord, Faction, GameState, Hue, PlacedStar } from '../core/types'
 import { createFlowMaterial, updateFlowTime } from './materials/flowLine'
 import { createHoloMaterial, createNoiseTexture, setHoloState, updateHoloTime } from './materials/holoCard'
-import { createCellTextures, createFrameTexture, type CellTextureSet } from './materials/boardSkin'
+import { createCellTextures, createFrameTexture, FRAME_INSET, type CellTextureSet } from './materials/boardSkin'
 
 const HUE_COLOR: Record<Hue, string> = {
   dawn: '#ffd98a',
@@ -123,9 +123,9 @@ export class Board3D {
     }
 
     // 黑铁暗金外框：outer 尺寸对准格子矩阵外沿，纹理中心已挖空，边框正好包在格子外围。
-    // frame 纹理 inner 挖空占比 0.062*2，故 mesh 边长 = 棋盘可见宽 / (1 - 0.062*2)。
+    // frame 纹理 inner 挖空占比 FRAME_INSET*2，故 mesh 边长 = 棋盘可见宽 / (1 - FRAME_INSET*2)。
     const boardSpan = (this.cell * 0.9) * size + (this.cell - this.cell * 0.9)
-    const frameSpan = boardSpan / (1 - 0.062 * 2)
+    const frameSpan = boardSpan / (1 - FRAME_INSET * 2)
     this.frameMesh = new THREE.Mesh(this.cardGeometry, this.frameMaterial)
     this.frameMesh.scale.set(frameSpan, frameSpan, 1)
     this.frameMesh.position.z = -0.05
