@@ -195,6 +195,8 @@ const anchorRef = ref<HTMLElement | null>(null)
 let stardust: StardustHandle | null = null
 let reduce = false
 let motionQuery: MediaQueryList | null = null
+/** v4.0 选中锁：极短时间内的重复点击不重复触发选中/取消，防连点误触。 */
+let lastSelectAt = 0
 
 function burstAt(clientX: number, clientY: number): void {
   const canvas = canvasRef.value
@@ -209,6 +211,10 @@ function onClickCard(event: MouseEvent, uid: string): void {
     longPressFired = false
     return
   }
+  // v4.0 选中锁：180ms 内的重复点击直接忽略，避免快速连点反复切换选中态。
+  const now = performance.now()
+  if (now - lastSelectAt < 180) return
+  lastSelectAt = now
   burstAt(event.clientX, event.clientY)
   // 再次点击已选中的牌 → 取消选中（纯 UI 交互，不调用 selectCard、不改规则）
   if (isActive(uid)) {
@@ -529,22 +535,34 @@ onBeforeUnmount(() => {
   transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 240ms ease-out;
   z-index: 4;
 }
+/* v4.0 选中牌层级置顶：高于星尘画布(30)，避免被其他卡牌/粒子遮挡 */
 .card-slot.active {
-  z-index: 20;
+  z-index: 40;
 }
 .card-slot.sink {
   transform: translate(var(--tx), calc(var(--ty) + 54px)) rotate(var(--rot)) scale(0.86);
   opacity: 0;
 }
 
+/* v4.0 选中态外圈星尘光晕：虚线星轨 + 双层柔光 + 缓慢自转 */
 .orbit {
   position: absolute;
-  inset: -7px;
-  border: 1px dashed rgba(205, 186, 255, 0.7);
-  border-radius: 18px;
-  box-shadow: 0 0 18px rgba(183, 156, 255, 0.28);
+  inset: -9px;
+  border: 1px dashed rgba(205, 186, 255, 0.85);
+  border-radius: 20px;
+  box-shadow:
+    0 0 20px rgba(183, 156, 255, 0.45),
+    0 0 42px rgba(183, 156, 255, 0.22),
+    inset 0 0 16px rgba(183, 156, 255, 0.16);
   animation: orbit-spin 8s linear infinite;
   pointer-events: none;
+}
+.orbit::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 16px;
+  background: radial-gradient(closest-side, rgba(183, 156, 255, 0.12), transparent 78%);
 }
 @keyframes orbit-spin {
   to { transform: rotate(360deg); }
@@ -576,6 +594,25 @@ onBeforeUnmount(() => {
   clip-path: inherit;
   background: linear-gradient(155deg, var(--hue) 0%, rgba(183, 156, 255, 0.45) 42%, var(--hue) 100%);
   opacity: 0.6;
+}
+/* v4.0 可打出态：边框星空流光（仅未禁用、未选中时流动） */
+.card:not(.disabled):not(.active) .card-edge {
+  background: linear-gradient(
+    115deg,
+    rgba(183, 156, 255, 0.25) 0%,
+    var(--hue) 22%,
+    rgba(255, 255, 255, 0.85) 34%,
+    var(--hue) 46%,
+    rgba(183, 156, 255, 0.25) 70%,
+    rgba(183, 156, 255, 0.25) 100%
+  );
+  background-size: 260% 100%;
+  opacity: 0.9;
+  animation: edge-shimmer 3.2s linear infinite;
+}
+@keyframes edge-shimmer {
+  from { background-position: 180% 0; }
+  to { background-position: -80% 0; }
 }
 .card-glass {
   position: absolute;
@@ -763,8 +800,11 @@ onBeforeUnmount(() => {
   0%, 100% { filter: drop-shadow(0 0 8px rgba(183, 156, 255, 0.4)); }
   50% { filter: drop-shadow(0 0 20px rgba(183, 156, 255, 0.85)); }
 }
+/* v4.0 费用不足置灰：降亮度 + 关闭流光/悬浮动画 + 禁止点击 */
 .card.disabled {
   cursor: not-allowed;
+  filter: grayscale(0.8) brightness(0.62);
+  animation: none;
 }
 .card.disabled .card-glass {
   filter: grayscale(0.7);
@@ -772,6 +812,13 @@ onBeforeUnmount(() => {
 }
 .card.disabled .card-body {
   opacity: 0.42;
+}
+.card.disabled .card-edge {
+  animation: none;
+  opacity: 0.35;
+}
+.card.disabled:hover {
+  transform: none;
 }
 
 /* ===== 底部操作按钮组 ===== */
@@ -840,5 +887,6 @@ onBeforeUnmount(() => {
   .card:hover:not(.disabled):not(.active) { transform: none; }
   .gate-nebula-far { animation: none; }
   .card.guided { animation: none; filter: drop-shadow(0 0 12px rgba(183, 156, 255, 0.8)); }
+  .card:not(.disabled):not(.active) .card-edge { animation: none; background-position: 0 0; }
 }
 </style>

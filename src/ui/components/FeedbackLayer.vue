@@ -32,7 +32,7 @@ interface Effect {
   readonly y: number
   readonly size: number
   readonly label: string
-  readonly tone: 'star' | 'spell'
+  readonly tone: 'star' | 'spell' | 'invalid'
   readonly hue: Hue
 }
 interface PendingAction {
@@ -229,6 +229,14 @@ function onCapture(event: MouseEvent): void {
   }
   if (!legal) {
     rejectCard(card)
+    // v4.0 不可落点：目标格短红闪 + 轻微震动反馈（纯视觉，不改判定）。
+    const stageRect = document.querySelector<HTMLElement>('.board-stage')?.getBoundingClientRect()
+    if (stageRect !== undefined) {
+      const center = cellCenter(coord, stageRect, state.size)
+      pushEffect(center.x, center.y, center.radius, '不可落', 'invalid', 'shade')
+    }
+    shakeScreen()
+    play('invalid')
     return
   }
   // 落子合法：标记该星体需等待「飞卡 + 星环」完成后再显现（星术不改棋盘星体，无需标记）。
@@ -336,6 +344,20 @@ watch([() => store.selectedUid, () => store.pendingSpellUid], ([selected, spell]
 .v17-effect.tide { --fx: 127, 232, 224; --fx-core: 220, 255, 252; }
 .v17-effect.shade,
 .v17-effect.spell { --fx: 183, 156, 255; --fx-core: 228, 216, 255; }
+/* v4.0 不可落点：短促红色闪烁，低于星环层级避免喧宾夺主 */
+.v17-effect.invalid { --fx: 255, 107, 122; --fx-core: 255, 168, 176; z-index: 3; }
+.v17-effect.invalid .v17-ring { animation: v17-invalid-flash 200ms ease-out forwards; }
+.v17-effect.invalid .v17-ring-inner { display: none; }
+.v17-effect.invalid .v17-label { font-size: 11px; animation: v17-invalid-label 220ms ease-out forwards; }
+@keyframes v17-invalid-flash {
+  0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(1.15); opacity: 0; }
+}
+@keyframes v17-invalid-label {
+  0% { transform: translate(-50%, 2px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate(-50%, -12px); opacity: 0; }
+}
 
 /* 厚实星环冲击波：外环柔化扩散 + 内环渐亮，边缘带淡辉光 */
 .v17-ring {

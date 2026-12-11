@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useGameStore } from '../../state/store'
 import { canPlace, legalSpellTargets } from '../../core/rules'
+import { neighbors, starAt } from '../../core/board'
 import { getCardDef } from '../../data/cards'
 import { bestPlacementKeys } from '../placementPreview'
 import type { GameState, Hue } from '../../core/types'
@@ -31,6 +32,13 @@ interface Hint {
   readonly tone: 'place' | 'spell' | 'dim'
   readonly hue: Hue | null
   readonly best: boolean
+  /** v4.0：合法落点中四邻域存在敌方星 → 危险格（暗红弱光），仍可落子，仅视觉预警。 */
+  readonly danger: boolean
+}
+
+/** v4.0 只读推导：四邻域存在敌方星体视为危险落点（不改 canPlace，不影响能否落子）。 */
+function isDanger(state: GameState, row: number, col: number): boolean {
+  return neighbors(state, row, col).some((p) => starAt(state, p.row, p.col)?.faction === 'ai')
 }
 
 function project(row: number, col: number, size: number, w: number, h: number): { x: number; y: number; radius: number } {
@@ -76,6 +84,7 @@ const hints = computed<Hint[]>(() => {
           tone: 'place',
           hue,
           best: best.has(`${r}-${c}`),
+          danger: isDanger(state, r, c),
         })
       }
     }
@@ -99,6 +108,7 @@ const hints = computed<Hint[]>(() => {
         tone: ok ? 'spell' : 'dim',
         hue: null,
         best: false,
+        danger: false,
       })
     }
   }
@@ -129,7 +139,7 @@ onBeforeUnmount(() => {
       v-for="hint in hints"
       :key="hint.key"
       class="hint"
-      :class="[hint.tone, hint.hue ?? '', { best: hint.best }]"
+      :class="[hint.tone, hint.hue ?? '', { best: hint.best, danger: hint.danger }]"
       :style="{
         left: `${hint.x}px`,
         top: `${hint.y}px`,
@@ -156,19 +166,33 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   border-radius: 14px;
 }
-/* 星卡可落点：格内淡填充辉光 + 细边框脉动，按选中卡色系统一 */
+/* v4.0 星卡可落点：统一淡紫星光高亮（不再按色系分色，三态一眼可辨） */
 .hint.place {
-  --hc: 255, 217, 138;
-  --hc-core: 255, 236, 190;
-  border: 1px solid rgba(var(--hc), 0.62);
+  --hc: 183, 156, 255;
+  --hc-core: 232, 220, 255;
+  border: 1px solid rgba(var(--hc), 0.7);
   border-radius: 13px;
-  background: radial-gradient(circle, rgba(var(--hc), 0.16) 0%, rgba(var(--hc), 0.06) 62%, transparent 86%);
-  box-shadow: inset 0 0 14px rgba(var(--hc), 0.16), 0 0 14px rgba(var(--hc), 0.18);
+  background: radial-gradient(circle, rgba(var(--hc), 0.2) 0%, rgba(var(--hc), 0.08) 60%, transparent 86%);
+  box-shadow: inset 0 0 14px rgba(var(--hc), 0.18), 0 0 16px rgba(var(--hc), 0.24);
   animation: hint-pulse 1.8s ease-in-out infinite;
 }
-.hint.place.dawn { --hc: 255, 217, 138; --hc-core: 255, 236, 190; }
-.hint.place.tide { --hc: 127, 232, 224; --hc-core: 214, 255, 252; }
-.hint.place.shade { --hc: 183, 156, 255; --hc-core: 226, 214, 255; }
+/* 兼容旧色系 class：不再改变颜色，仅供模板绑定，不影响淡紫统一视觉 */
+.hint.place.dawn,
+.hint.place.tide,
+.hint.place.shade { --hc: 183, 156, 255; --hc-core: 232, 220, 255; }
+/* v4.0 危险落点：四邻域有敌方星，暗红弱光（仍可落子，仅预警） */
+.hint.place.danger {
+  --hc: 255, 107, 122;
+  --hc-core: 255, 170, 178;
+  border-color: rgba(var(--hc), 0.6);
+  background: radial-gradient(circle, rgba(var(--hc), 0.24) 0%, rgba(var(--hc), 0.1) 62%, transparent 86%);
+  box-shadow: inset 0 0 14px rgba(var(--hc), 0.2), 0 0 16px rgba(var(--hc), 0.22);
+  animation: danger-pulse 2.2s ease-in-out infinite;
+}
+@keyframes danger-pulse {
+  0%, 100% { opacity: 0.7; border-color: rgba(var(--hc), 0.55); }
+  50% { opacity: 0.95; border-color: rgba(var(--hc), 0.85); }
+}
 /* v3.0 高收益落点：在原有色系光圈之上叠加金色双层外环 + 角标，不改原 place 样式 */
 .hint.place.best {
   border-color: rgba(255, 217, 138, 0.95);
@@ -201,11 +225,12 @@ onBeforeUnmount(() => {
   background: rgba(4, 7, 20, 0.42);
 }
 @keyframes hint-pulse {
-  0%, 100% { opacity: 0.55; border-color: rgba(var(--hc), 0.4); }
-  50% { opacity: 1; border-color: rgba(var(--hc), 0.85); }
+  0%, 100% { opacity: 0.8; border-color: rgba(var(--hc), 0.6); }
+  50% { opacity: 1; border-color: rgba(var(--hc), 0.95); }
 }
 @media (prefers-reduced-motion: reduce) {
   .hint.place,
   .hint.spell { animation: none; opacity: 0.85; border-color: rgba(var(--hc), 0.7); }
+  .hint.place.danger { animation: none; opacity: 0.6; border-color: rgba(var(--hc), 0.45); }
 }
 </style>

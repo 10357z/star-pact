@@ -2,7 +2,7 @@
  * v2.0 合成音效系统：AudioContext 振荡器 + 增益包络，纯合成、零音频文件。
  * 只读 enabled 开关（由 App 层根据 store.settings.sound 同步），不写 store、不碰 core 判定。
  */
-export type SfxKind = 'click' | 'select' | 'place' | 'spell' | 'task' | 'win' | 'lose'
+export type SfxKind = 'click' | 'select' | 'place' | 'spell' | 'task' | 'win' | 'lose' | 'invalid'
 
 type AudioCtor = new () => AudioContext
 
@@ -98,6 +98,10 @@ function emit(ac: AudioContext, out: GainNode, tones: readonly Tone[]): void {
 /** 全部音效 ≤ 300ms。 */
 const RECIPES: Readonly<Record<SfxKind, readonly Tone[]>> = {
   click: [{ freq: 1500, to: 2200, start: 0, dur: 0.06, type: 'triangle', gain: 0.1 }],
+  // v4.0 无效点击：短促下行方波，明显但不刺耳。
+  invalid: [
+    { freq: 240, to: 150, start: 0, dur: 0.1, type: 'square', gain: 0.05 },
+  ],
   select: [
     { freq: 523, start: 0, dur: 0.09, type: 'sine', gain: 0.1 },
     { freq: 784, start: 0.07, dur: 0.12, type: 'sine', gain: 0.09 },

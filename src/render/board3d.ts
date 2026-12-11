@@ -27,6 +27,9 @@ export class Board3D {
   private readonly camera: THREE.PerspectiveCamera
   private readonly root = new THREE.Group()
   private readonly cellMeshes: THREE.Mesh[] = []
+  /** v4.0 拾取专用平面：比可见格略大、透明不可见，不参与任何渲染与规则，仅扩大点击热区到格边内。 */
+  private readonly pickMeshes: THREE.Mesh[] = []
+  private readonly pickMaterial = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
   private readonly starVisuals = new Map<string, StarVisual>()
   private readonly noise = createNoiseTexture()
   private readonly cardGeometry = new THREE.PlaneGeometry(1, 1)
@@ -71,6 +74,7 @@ export class Board3D {
     })
     this.root.clear()
     this.cellMeshes.length = 0
+    this.pickMeshes.length = 0
     this.starVisuals.forEach((visual) => visual.material.dispose())
     this.starVisuals.clear()
     if (this.lineMesh !== null) {
@@ -95,6 +99,16 @@ export class Board3D {
         mesh.userData.col = c
         this.root.add(mesh)
         this.cellMeshes.push(mesh)
+
+        // v4.0 透明拾取平面：覆盖到 cell*0.98（格边内），修正边缘/末排热区偏小。
+        // visible:false 材质不产生绘制调用，只用于 raycaster 命中；不写入任何状态。
+        const pickMesh = new THREE.Mesh(this.cardGeometry, this.pickMaterial)
+        pickMesh.scale.set(this.cell * 0.98, this.cell * 0.98, 1)
+        pickMesh.position.copy(position)
+        pickMesh.userData.row = r
+        pickMesh.userData.col = c
+        this.root.add(pickMesh)
+        this.pickMeshes.push(pickMesh)
 
         const border = new THREE.LineSegments(this.borderGeometry, this.borderMaterial)
         border.scale.set(this.cell * 0.9, this.cell * 0.9, 1)
@@ -266,7 +280,9 @@ export class Board3D {
     const y = -((clientY - rect.top) / rect.height) * 2 + 1
     const raycaster = new THREE.Raycaster()
     raycaster.setFromCamera(new THREE.Vector2(x, y), this.camera)
-    const hits = raycaster.intersectObjects(this.cellMeshes, false)
+    // v4.0 优先命中更大的透明拾取平面；空棋盘首帧 pickMeshes 尚未建立时回退到可见格。
+    const targets = this.pickMeshes.length > 0 ? this.pickMeshes : this.cellMeshes
+    const hits = raycaster.intersectObjects(targets, false)
     if (hits.length === 0) return null
     const mesh = hits[0]?.object
     if (mesh === undefined) return null
@@ -287,6 +303,7 @@ export class Board3D {
     this.pipGeometry.dispose()
     this.borderGeometry.dispose()
     this.cellMaterial.dispose()
+    this.pickMaterial.dispose()
     this.sealedMaterial.dispose()
     this.borderMaterial.dispose()
     this.flowMaterial.dispose()
