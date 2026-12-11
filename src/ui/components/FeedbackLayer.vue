@@ -134,10 +134,13 @@ function flyCard(action: PendingAction, toX: number, toY: number, done: () => vo
   ghostLayer.value.appendChild(clone)
   const dx = toX - (rect.left + rect.width / 2)
   const dy = toY - (rect.top + rect.height / 2)
+  // v4.0 连贯出牌：先微小抬起蓄力（60ms），再平滑飞向目标（240ms），落地前轻微回弹消除跳变。
   const anim = clone.animate([
-    { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 0.95 },
-    { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.28)`, opacity: 0 },
-  ], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' })
+    { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 0.95, offset: 0 },
+    { transform: 'translate3d(0, -10px, 0) scale(1.06)', opacity: 1, offset: 0.18 },
+    { transform: `translate3d(${dx * 0.55}px, ${dy * 0.55 - 6}px, 0) scale(0.6)`, opacity: 0.85, offset: 0.62 },
+    { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.24)`, opacity: 0, offset: 1 },
+  ], { duration: 300, easing: 'cubic-bezier(0.25, 0.7, 0.25, 1)', fill: 'forwards' })
   let finished = false
   const finish = (): void => {
     if (finished) return
@@ -147,7 +150,7 @@ function flyCard(action: PendingAction, toX: number, toY: number, done: () => vo
   }
   anim.onfinish = finish
   // 虚拟时间/后台标签下 WAAPI 可能不推进，用定时器兜底完成反馈链。
-  window.setTimeout(finish, 280)
+  window.setTimeout(finish, 320)
 }
 
 function resolveAction(action: PendingAction): void {
@@ -312,7 +315,8 @@ watch([() => store.selectedUid, () => store.pendingSpellUid], ([selected, spell]
 .v17-portal {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  /* v4.0 低于结算弹窗(50)、高于对局 HUD(3)：飞卡能跨层飞过，但不遮挡结算等上层文字 */
+  z-index: 40;
   pointer-events: none;
   overflow: hidden;
 }
@@ -394,10 +398,14 @@ watch([() => store.selectedUid, () => store.pendingSpellUid], ([selected, spell]
   font-weight: 600;
   letter-spacing: 2px;
   color: rgba(var(--fx-core), 0.96);
+  /* v4.0 深色底衬：即使飘字掠过 HUD 文字也能读清 */
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: rgba(6, 9, 26, 0.55);
   text-shadow:
     0 0 6px rgba(var(--fx), 0.85),
     0 0 16px rgba(var(--fx), 0.5),
-    0 1px 2px rgba(5, 8, 24, 0.8);
+    0 1px 2px rgba(5, 8, 24, 0.9);
   animation: v17-float 300ms ease-out forwards;
 }
 

@@ -34,6 +34,7 @@ function goMenu(): void {
 </script>
 
 <template>
+  <Transition name="modal-pop">
   <div v-if="store.resultOpen" class="overlay">
     <div class="modal panel" role="dialog" aria-modal="true" aria-label="对局结算">
       <h2 :class="titleTone">{{ title }}</h2>
@@ -51,6 +52,7 @@ function goMenu(): void {
       </div>
     </div>
   </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -74,7 +76,7 @@ function goMenu(): void {
   backdrop-filter: blur(var(--glass-panel-blur));
   -webkit-backdrop-filter: blur(var(--glass-panel-blur));
   box-shadow: var(--glass-panel-glow), 0 18px 60px rgba(0, 0, 0, 0.5);
-  animation: modal-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* v4.0 进出场动画交给 <Transition name="modal-pop">，统一全局过渡 */
 }
 h2 {
   margin: 0 0 8px;
@@ -118,12 +120,7 @@ h2.draw { color: var(--ink); }
   justify-content: center;
   gap: 12px;
 }
-@keyframes modal-in {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .modal { animation: none; }
   h2 { transition: none; }
 }
 </style>

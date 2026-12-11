@@ -113,10 +113,14 @@ const style = computed<Record<string, string>>(() => {
   margin: 1px;
   padding: 13px 14px 12px;
   border-radius: 13px;
+  /* v4.0 玻璃拟态统一：半透明深蓝紫 + 背景模糊 */
   background:
     radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--hue) 12%, transparent), transparent 60%),
-    linear-gradient(165deg, rgba(20, 28, 64, 0.97), rgba(9, 13, 34, 0.98));
-  border: 1px solid color-mix(in srgb, var(--hue) 42%, rgba(183, 156, 255, 0.35));
+    var(--glass-deep-bg);
+  border: 1px solid color-mix(in srgb, var(--hue) 42%, var(--glass-deep-border));
+  backdrop-filter: blur(var(--glass-deep-blur));
+  -webkit-backdrop-filter: blur(var(--glass-deep-blur));
+  box-shadow: var(--glass-deep-glow);
 }
 .detail-head {
   display: flex;

@@ -356,6 +356,7 @@ onBeforeUnmount(() => {
           <span class="card-edge" aria-hidden="true" />
           <span class="card-glass" aria-hidden="true" />
           <span class="tick-ring" aria-hidden="true" />
+          <span class="hover-dust" aria-hidden="true" />
           <span class="card-body">
             <span class="card-head">
               <span class="sigil" aria-hidden="true">{{ sigilOf(row) }}</span>
@@ -630,6 +631,40 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   pointer-events: none;
 }
+/* v4.0 悬停环绕星尘：多光点绕卡面缓慢旋转，移入渐显/移出渐隐，不拦截点击 */
+.hover-dust {
+  position: absolute;
+  inset: -14px;
+  border-radius: 20px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 320ms ease-out;
+  z-index: 3;
+}
+.hover-dust::before,
+.hover-dust::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image:
+    radial-gradient(2px 2px at 12% 22%, var(--hue), transparent 100%),
+    radial-gradient(1.6px 1.6px at 82% 14%, rgba(255, 255, 255, 0.9), transparent 100%),
+    radial-gradient(2px 2px at 92% 68%, var(--hue), transparent 100%),
+    radial-gradient(1.4px 1.4px at 22% 86%, rgba(255, 255, 255, 0.8), transparent 100%),
+    radial-gradient(1.8px 1.8px at 58% 6%, var(--hue), transparent 100%),
+    radial-gradient(1.4px 1.4px at 6% 58%, rgba(226, 214, 255, 0.9), transparent 100%);
+  filter: drop-shadow(0 0 4px var(--hue));
+}
+.hover-dust::after { transform: rotate(180deg); animation: dust-orbit 9s linear infinite reverse; }
+.hover-dust::before { animation: dust-orbit 7s linear infinite; }
+@keyframes dust-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.card:hover:not(.disabled):not(.active) .hover-dust {
+  opacity: 0.9;
+}
 
 .card-body {
   position: relative;
@@ -888,5 +923,7 @@ onBeforeUnmount(() => {
   .gate-nebula-far { animation: none; }
   .card.guided { animation: none; filter: drop-shadow(0 0 12px rgba(183, 156, 255, 0.8)); }
   .card:not(.disabled):not(.active) .card-edge { animation: none; background-position: 0 0; }
+  .hover-dust::before,
+  .hover-dust::after { animation: none; }
 }
 </style>

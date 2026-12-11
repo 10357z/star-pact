@@ -367,9 +367,9 @@ onBeforeUnmount(() => {
   padding: 18px 20px 14px;
   border: 1px solid var(--level-border-open);
   border-radius: var(--r-lg);
-  background: linear-gradient(135deg, rgba(24, 30, 64, 0.78), var(--level-card-bg));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: linear-gradient(135deg, rgba(24, 30, 64, 0.78), var(--glass-deep-bg));
+  backdrop-filter: blur(var(--glass-deep-blur));
+  -webkit-backdrop-filter: blur(var(--glass-deep-blur));
   box-shadow: 0 0 18px rgba(255, 217, 138, 0.1), 0 10px 28px rgba(0, 0, 0, 0.36);
   color: var(--ink);
   text-align: left;
