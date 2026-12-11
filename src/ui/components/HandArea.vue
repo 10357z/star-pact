@@ -341,7 +341,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="card"
-          :class="[row.def.kind, { disabled: row.disabled, guided: guided(row) }]"
+          :class="[row.def.kind, row.def.kind === 'star' ? `rarity-${row.lum}` : '', { disabled: row.disabled, guided: guided(row) }]"
           :data-hand-card="row.card.uid"
           :data-active="isActive(row.card.uid) ? 'true' : 'false'"
           :disabled="row.disabled"
@@ -579,7 +579,8 @@ onBeforeUnmount(() => {
   color: var(--ink);
   text-align: left;
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 8px color-mix(in srgb, var(--hue) 22%, transparent));
+  /* v4.0 --rarity-glow 由 rarity-* 类给出，按光度区分微光颜色 */
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 9px var(--rarity-glow, color-mix(in srgb, var(--hue) 22%, transparent)));
   animation: card-appear 460ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   animation-delay: var(--delay);
   transition: filter 200ms ease-out, transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -588,6 +589,10 @@ onBeforeUnmount(() => {
   from { opacity: 0; transform: translateY(26px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* v4.0 稀有度微光：按光度 lum 映射（3=金/2=紫/1=暗青），纯视觉不改卡面数据 */
+.card.rarity-3 { --rarity-glow: rgba(255, 217, 138, 0.72); }
+.card.rarity-2 { --rarity-glow: rgba(183, 156, 255, 0.56); }
+.card.rarity-1 { --rarity-glow: rgba(127, 232, 224, 0.4); }
 
 .card-edge {
   position: absolute;

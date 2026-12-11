@@ -83,6 +83,24 @@ const sideOpen = ref(false)
     url('/assets/menu-nebula.png') center 62% / cover no-repeat,
     var(--bg-deep);
 }
+/* v4.0 背景微动：低透明度星云缓慢流动，置于最底层不抢卡牌焦点 */
+.game-view::before {
+  content: '';
+  position: absolute;
+  inset: -6%;
+  z-index: 0;
+  pointer-events: none;
+  background: url('/assets/menu-nebula.png') center 55% / 120% 120% no-repeat;
+  opacity: 0.1;
+  filter: blur(6px) saturate(1.2);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 46%, #000 20%, transparent 78%);
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 46%, #000 20%, transparent 78%);
+  animation: game-nebula-drift 46s ease-in-out infinite alternate;
+}
+@keyframes game-nebula-drift {
+  from { transform: translate3d(-1.5%, 0, 0) scale(1); opacity: 0.08; }
+  to { transform: translate3d(1.5%, -1%, 0) scale(1.06); opacity: 0.14; }
+}
 .empty {
   display: flex;
   align-items: center;
@@ -174,5 +192,8 @@ const sideOpen = ref(false)
   .left.open { left: 16px; }
   .right.open { right: 16px; }
   .bottom { width: calc(100vw - 32px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-view::before { animation: none; opacity: 0.1; }
 }
 </style>

@@ -31,12 +31,24 @@ const attention = computed(() => {
   if (state === null || state.phase !== 'player') return false
   return state.mainUsed && state.spellUsed && state.swapUsed
 })
+
+/** v4.0 回合归属：玩家金 / 对手紫，回合切换时驱动淡入与柔和闪烁。 */
+const phaseClass = computed(() => {
+  const state = store.game
+  if (state === null) return ''
+  if (store.thinking || state.phase === 'ai') return 'foe'
+  return 'player'
+})
+const phaseKey = computed(() => {
+  const state = store.game
+  return state === null ? '' : `${state.turn}-${phaseClass.value}`
+})
 </script>
 
 <template>
-  <div v-if="store.game !== null" class="turn-hint" :class="{ ready: attention }">
+  <div v-if="store.game !== null" class="turn-hint" :class="[phaseClass, { ready: attention }]">
     <span class="spark" aria-hidden="true">✦</span>
-    <span class="text">{{ hintText }}</span>
+    <span :key="phaseKey" class="text">{{ hintText }}</span>
     <button
       class="replay"
       type="button"
@@ -71,6 +83,7 @@ const attention = computed(() => {
   font-size: 12px;
   flex: 0 0 auto;
 }
+/* v4.0 回合切换：提示文字淡入 + 归属色柔和闪烁 */
 .text {
   font-size: 11px;
   line-height: 1.3;
@@ -78,6 +91,25 @@ const attention = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  animation: turn-text-in 320ms ease-out both;
+}
+@keyframes turn-text-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.turn-hint.player .spark { animation: turn-spark-player 2.4s ease-in-out infinite; }
+.turn-hint.foe .spark {
+  color: var(--violet);
+  animation: turn-spark-foe 1.8s ease-in-out infinite;
+}
+.turn-hint.foe { border-color: rgba(183, 156, 255, 0.5); }
+@keyframes turn-spark-player {
+  0%, 100% { opacity: 0.7; text-shadow: 0 0 4px rgba(255, 217, 138, 0.4); }
+  50% { opacity: 1; text-shadow: 0 0 12px rgba(255, 217, 138, 0.9); }
+}
+@keyframes turn-spark-foe {
+  0%, 100% { opacity: 0.6; text-shadow: 0 0 4px rgba(183, 156, 255, 0.4); }
+  50% { opacity: 1; text-shadow: 0 0 12px rgba(183, 156, 255, 0.9); }
 }
 .replay {
   flex: 0 0 auto;
@@ -102,5 +134,8 @@ const attention = computed(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .replay { transition: none; }
+  .text,
+  .turn-hint.player .spark,
+  .turn-hint.foe .spark { animation: none; }
 }
 </style>

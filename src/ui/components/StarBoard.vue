@@ -17,6 +17,8 @@ let motionQuery: MediaQueryList | null = null
 let handle: SceneHandle | null = null
 let board: Board3D | null = null
 let particles: ParticleSystem | null = null
+/** v4.0 棋盘点击防抖：180ms 内的重复点击忽略，防快速多点误触发落子。 */
+let lastCellClickAt = 0
 const tweens = new TweenManager()
 let seenStars = new Set<string>()
 
@@ -100,6 +102,10 @@ function onPointerMove(event: PointerEvent): void {
 
 function onClick(event: MouseEvent): void {
   if (board === null || handle === null || store.game === null) return
+  // v4.0 防抖：180ms 内的重复点击直接忽略。
+  const now = performance.now()
+  if (now - lastCellClickAt < 180) return
+  lastCellClickAt = now
   const rect = handle.renderer.domElement.getBoundingClientRect()
   const coord = board.pick(event.clientX, event.clientY, rect)
   if (coord === null) return
