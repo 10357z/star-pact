@@ -4,7 +4,7 @@ import { EDGE_DELTA, EDGES, linkedAt } from '../core/connectivity'
 import type { Coord, Faction, GameState, Hue, PlacedStar } from '../core/types'
 import { createFlowMaterial, updateFlowTime } from './materials/flowLine'
 import { createHoloMaterial, createNoiseTexture, setHoloState, updateHoloTime } from './materials/holoCard'
-import { createCellTextures, createFrameTexture, FRAME_INSET, type CellTextureSet } from './materials/boardSkin'
+import { applyAtlasUV, atlasSlot, createBoardTextures, FRAME_INSET, type BoardTextures } from './materials/boardSkin'
 
 const HUE_COLOR: Record<Hue, string> = {
   dawn: '#ffd98a',
@@ -17,6 +17,9 @@ const FACTION_COLOR: Record<Faction, string> = {
   ai: '#ff9ec7',
 }
 
+/** 格子可见尺寸占格距比例：v4.3 调到 0.98 让格子紧贴（目标图几乎无缝），与拾取平面一致。 */
+const CELL_FILL = 0.98
+
 interface StarVisual {
   readonly group: THREE.Group
   readonly material: THREE.ShaderMaterial
@@ -28,6 +31,8 @@ export class Board3D {
   private readonly camera: THREE.PerspectiveCamera
   private readonly root = new THREE.Group()
   private readonly cellMeshes: THREE.Mesh[] = []
+  /** v4.3 每格独立几何体（仅 UV 指向图集槽位不同），随 rebuild 释放。 */
+  private readonly cellGeometries: THREE.PlaneGeometry[] = []
   /** v4.0 拾取专用平面：比可见格略大、透明不可见，不参与任何渲染与规则，仅扩大点击热区到格边内。 */
   private readonly pickMeshes: THREE.Mesh[] = []
   private readonly pickMaterial = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
@@ -36,11 +41,10 @@ export class Board3D {
   private readonly cardGeometry = new THREE.PlaneGeometry(1, 1)
   private readonly pipGeometry = new THREE.SphereGeometry(1, 8, 6)
   private readonly borderGeometry = new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1))
-  /** 暗金符文战场纹理（普通格 / 四角符文格），仅外观，不参与判定。 */
-  private readonly cellTextures: CellTextureSet = createCellTextures()
-  private readonly frameTexture = createFrameTexture()
+  /** v4.3 目标整图方案：格子图集 + 目标外框纹理，仅外观，不参与判定。 */
+  private readonly boardTextures: BoardTextures = createBoardTextures()
   private readonly frameMaterial = new THREE.MeshBasicMaterial({
-    map: this.frameTexture,
+    map: this.boardTextures.frame,
     transparent: true,
     opacity: 0.96,
     side: THREE.DoubleSide,
@@ -75,6 +79,8 @@ export class Board3D {
     })
     this.root.clear()
     this.cellMeshes.length = 0
+    this.cellGeometries.forEach((geometry) => geometry.dispose())
+    this.cellGeometries.length = 0
     this.pickMeshes.length = 0
     this.frameMesh = null
     this.starVisuals.forEach((visual) => visual.material.dispose())
@@ -94,10 +100,12 @@ export class Board3D {
     for (let r = 0; r < size; r += 1) {
       for (let c = 0; c < size; c += 1) {
         const position = this.worldOf(r, c)
-        // 四角格使用带克制符文圆的纹理，其余格使用干净石板纹理。
-        const corner = (r === 0 || r === size - 1) && (c === 0 || c === size - 1)
-        const mesh = new THREE.Mesh(this.cardGeometry, this.makeCellMaterial(corner))
-        mesh.scale.set(this.cell * 0.9, this.cell * 0.9, 1)
+        // v4.3：每格克隆几何体并把 UV 指向目标图集对应槽位（四角符文 / 内部双环 / 普通星芒）。
+        const cellGeometry = this.cardGeometry.clone()
+        applyAtlasUV(cellGeometry, atlasSlot(r, c, size))
+        this.cellGeometries.push(cellGeometry)
+        const mesh = new THREE.Mesh(cellGeometry, this.makeCellMaterial())
+        mesh.scale.set(this.cell * CELL_FILL, this.cell * CELL_FILL, 1)
         mesh.position.copy(position)
         mesh.userData.row = r
         mesh.userData.col = c
@@ -115,7 +123,7 @@ export class Board3D {
         this.pickMeshes.push(pickMesh)
 
         const border = new THREE.LineSegments(this.borderGeometry, this.borderMaterial)
-        border.scale.set(this.cell * 0.9, this.cell * 0.9, 1)
+        border.scale.set(this.cell * CELL_FILL, this.cell * CELL_FILL, 1)
         border.position.copy(position)
         border.position.z += 0.01
         this.root.add(border)
@@ -124,7 +132,9 @@ export class Board3D {
 
     // 黑铁暗金外框：outer 尺寸对准格子矩阵外沿，纹理中心已挖空，边框正好包在格子外围。
     // frame 纹理 inner 挖空占比 FRAME_INSET*2，故 mesh 边长 = 棋盘可见宽 / (1 - FRAME_INSET*2)。
-    const boardSpan = (this.cell * 0.9) * size + (this.cell - this.cell * 0.9)
+    // v4.3：按格子矩阵真实可见跨度计算（格心间距 × (size-1) + 单格可见宽），
+    // 让外框内沿正好贴合格子外沿；旧公式把跨度算小，导致外框内缩被格子盖住。
+    const boardSpan = this.cell * (size - 1) + this.cell * CELL_FILL
     const frameSpan = boardSpan / (1 - FRAME_INSET * 2)
     this.frameMesh = new THREE.Mesh(this.cardGeometry, this.frameMaterial)
     this.frameMesh.scale.set(frameSpan, frameSpan, 1)
@@ -132,10 +142,10 @@ export class Board3D {
     this.root.add(this.frameMesh)
   }
 
-  /** 依据格子位置选择普通石板 / 四角符文纹理；封锁态通过 color 叠色表现，不改判定。 */
-  private makeCellMaterial(corner: boolean): THREE.MeshBasicMaterial {
+  /** 所有格共享目标图集纹理，槽位由各自几何体 UV 决定；封锁态通过 color 叠色表现，不改判定。 */
+  private makeCellMaterial(): THREE.MeshBasicMaterial {
     return new THREE.MeshBasicMaterial({
-      map: corner ? this.cellTextures.corner : this.cellTextures.plain,
+      map: this.boardTextures.atlas,
       color: '#ffffff',
       transparent: true,
       opacity: 0.94,
@@ -330,9 +340,8 @@ export class Board3D {
     this.borderGeometry.dispose()
     this.pickMaterial.dispose()
     this.borderMaterial.dispose()
-    this.cellTextures.plain.dispose()
-    this.cellTextures.corner.dispose()
-    this.frameTexture.dispose()
+    this.boardTextures.atlas.dispose()
+    this.boardTextures.frame.dispose()
     this.frameMaterial.dispose()
     this.flowMaterial.dispose()
     this.noise.dispose()
