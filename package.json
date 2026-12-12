@@ -2,7 +2,7 @@
   "name": "star-pact",
   "private": true,
   "version": "1.0.0",
-  "description": "星轨契约 - Vue3 + Three.js 原创策略卡牌游戏",
+  "description": "星晴 - Vue3 + Three.js 原创策略卡牌游戏",
   "type": "module",
   "scripts": {
     "dev": "vite",

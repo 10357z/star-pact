@@ -65,7 +65,7 @@ const rows = [
         </thead>
         <tbody>
           <tr>
-            <td>星轨契约 Star Pact</td><td>是</td><td>GitHub</td><td>待填写</td>
+            <td>星晴</td><td>是</td><td>GitHub</td><td>待填写</td>
             <td>是</td><td>FBM 星云 / Fresnel 全息 / 流光连线</td><td>待填写</td><td>待填写</td>
           </tr>
         </tbody>

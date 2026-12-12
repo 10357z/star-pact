@@ -103,6 +103,7 @@ onBeforeUnmount(() => {
         返回主菜单
       </button>
       <div class="heading">
+        <span class="brand-name">星晴</span>
         <span class="eyebrow">SECTOR CHART · 星域图</span>
         <h1>选择星域</h1>
         <p>沿星轨前行，逐一点亮夜空</p>
@@ -292,6 +293,16 @@ onBeforeUnmount(() => {
   outline: none;
 }
 .heading { text-align: center; }
+.brand-name {
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--font-title-serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: var(--ink-dim);
+}
 .eyebrow {
   display: block;
   font-size: 10px;

@@ -361,8 +361,7 @@ onBeforeUnmount(() => {
           </svg>
         </div>
         <div class="title-block">
-          <p class="eyebrow">STAR PACT</p>
-          <h1 class="title">星轨契约</h1>
+          <h1 class="title">星晴</h1>
           <svg class="title-orbit" viewBox="0 0 420 110" aria-hidden="true">
             <ellipse cx="210" cy="55" rx="198" ry="30" fill="none" stroke="rgba(183,156,255,0.2)" stroke-width="1" />
             <circle r="2.6" fill="rgba(200,220,255,0.85)">
@@ -433,7 +432,7 @@ onBeforeUnmount(() => {
         </template>
         <template v-else>
           <h2 id="modal-title" class="modal-title">关于</h2>
-          <p class="about-line about-brand">星轨契约 · Star Pact</p>
+          <p class="about-line about-brand">星晴</p>
           <p class="about-line">版本：v2.0</p>
           <p class="about-line">技术栈：Vue 3 + TypeScript + Vite + Three.js（WebGL / GLSL）</p>
           <p class="about-line">源码：gitee.com/zp2006/star_pact</p>

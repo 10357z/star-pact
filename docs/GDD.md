@@ -1,4 +1,4 @@
-# 《星轨契约》(Star Pact) — 精简 GDD
+# 《星晴》— 精简 GDD
 
 > 类型：原创策略卡牌 / 星座拼接（非吞噬、非传统掉血对战）
 > 技术栈：Vue 3 + Vite + Three.js（WebGL / GLSL）

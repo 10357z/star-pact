@@ -1,10 +1,10 @@
-# 《星轨契约 Star Pact》VibeHub 发布资料
+# 《星晴》VibeHub 发布资料
 
 > 以下信息如实填写，用于 VibeHub（gamesvibe.app）作品提交。
 
 ## 作品信息
 
-- **作品名称**：星轨契约 Star Pact
+- **作品名称**：星晴
 - **类型**：策略卡牌 · 星空连线 · PC 网页 Demo
 - **版本范围**：v4.3（Demo 版本，含完整三关可玩流程；非商业完整版）
 - **在线游玩链接**：https://10357z.github.io/star-pact/ （GitHub Pages，稳定可访问，打开即玩）
