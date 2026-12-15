@@ -13,38 +13,26 @@ uniform vec3 uHue;
 uniform sampler2D uNoise;
 
 void main() {
-  float fres = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewDir)), 0.0), 2.4);
-  // WebGL1 使用 texture2D，禁止 texture() 与 #version 300 es。
-  float grain = texture2D(uNoise, vUv * 2.0 + vec2(uTime * 0.02, uTime * 0.014)).r;
-
-  // v4.6 切面晶石：把平面按六边形分成台面 + 6 个三角小面，逐面给不同亮度，模拟多面切割反光。
+  // v4.7：3D 层只画圆形柔光 + 暗金细描边，不再用阵营色整块填充方格。
+  // 宝石本体的切面/高光/体积全部由 2D 覆盖层 StarTokens.vue 呈现（2D 精致版，非真 3D）。
   vec2 p = (vUv - 0.5) * 2.0;
-  float ang = atan(p.y, p.x);
-  float sector = floor((ang + 3.1415926) / (6.2831853 / 6.0));
-  float facet = mix(0.78, 1.12, step(0.5, mod(sector, 2.0)));
-  // 左上受光面提亮，右下背光面压暗，制造立体切割感。
-  facet += 0.16 * smoothstep(0.4, -0.6, p.x) * smoothstep(-0.5, 0.5, p.y);
-  facet -= 0.12 * smoothstep(0.2, 0.9, p.x);
+  float d = length(p);
 
-  // 台面（中心菱形）用更亮的阵营色，周围小面略暗；色相仅留中心小内芯供计分读取。
-  float table = 1.0 - smoothstep(0.24, 0.44, abs(p.x) + abs(p.y));
-  float dCenter = length(p);
-  float coreMask = 1.0 - smoothstep(0.10, 0.24, dCenter);
+  // 圆形软边遮罩：圆外透明，格子不再出现橙/蓝方形底色。
+  float disc = 1.0 - smoothstep(0.80, 0.98, d);
+  // 中心亮、边缘淡的柔和同色光晕（低强度，不刺眼）。
+  float halo = pow(1.0 - clamp(d, 0.0, 1.0), 2.0);
+  vec3 col = uTint * (0.18 + 0.30 * halo);
 
-  vec3 factionBase = uTint * (0.66 + 0.24 * grain) * facet;
-  factionBase += uTint * table * 0.22;
-  vec3 hueCore = uHue * (0.44 + 0.2 * grain);
-  vec3 base = mix(factionBase, hueCore, coreMask * 0.85);
+  // 色相仅作中心极淡内芯，供计分读取，面积很小不影响阵营辨识。
+  float core = 1.0 - smoothstep(0.0, 0.34, d);
+  col += uHue * core * 0.12;
 
-  // 柔和同色系内发光：棱线高光随角度缓慢流动，整体亮度收敛，不再有刺眼彩虹扫描。
-  float edgeSheen = pow(abs(sin((ang + uTime * 0.25) * 3.0)), 12.0) * table * 0.28;
-  vec3 col = base + uTint * (edgeSheen + 0.12 * fres);
-  col += uTint * max(vCurl, 0.0) * 1.2;
+  // 悬停/选中：暗金细描边（棋盘边缘），只影响表现层。
+  float ring = smoothstep(0.78, 0.86, d) * (1.0 - smoothstep(0.92, 0.99, d));
+  vec3 gold = vec3(0.86, 0.72, 0.42);
+  col += gold * ring * (0.25 + 0.9 * uHover + 1.3 * uSelected);
 
-  // 悬停/选中：切面整体提亮并加同色描边（棋盘边缘），只影响表现层。
-  col += uTint * (0.16 * uHover + 0.30 * uSelected) * facet;
-  float edge = smoothstep(0.38, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
-  col += uTint * edge * (0.22 + 0.85 * uHover + 1.2 * uSelected);
-
-  gl_FragColor = vec4(col, 0.92 + fres * 0.08);
+  float alpha = disc * (0.55 + 0.35 * uHover + 0.4 * uSelected);
+  gl_FragColor = vec4(col, alpha);
 }

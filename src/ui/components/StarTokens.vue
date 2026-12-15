@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * v1.7 美术升级：格子内持久的实体星体标记（纯 2D 覆盖层）。
- * 只读 store.game.board 与相机常量做投影，不改 StarBoard 内部 Three.js 场景/相机/着色器。
- * 按色相渲染三种实体星体：曦光（暖金星核+旋转星轨）、潮汐（青蓝光晕球）、幽影（紫黑半透核+碎星）。
- * 落子时经 placeSignal 协调「飞卡→星环→星体生成」时序；reduced-motion 下静态显示。
+ * v4.7 圆形宝石徽章棋子（纯 2D 覆盖层）。
+ * 只读 store.game.board 与相机常量做投影，不改 StarBoard 内部 Three.js 场景/相机/着色器，
+ * 也不触碰任何规则 / 数值 / 卡牌 / 格数 / 布局 / 棋子数量与位置。
+ * 造型参照参考图：圆形切面水晶宝石 + 细暗金包边 + 圆形金属托座 + 轻微浮起 + 柔和投影。
+ * 阵营：我方暖金 / 对手冷蓝；中立青绿用于星门与潮汐内芯。中心统一暗金星芒符文。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGameStore } from '../../state/store'
@@ -107,7 +108,7 @@ watch(tokens, (list) => {
           const next = new Set(spawning.value)
           next.delete(token.uid)
           spawning.value = next
-        }, 320)
+        }, 340)
       }
     }
     if (delay > 0) later(show, delay)
@@ -167,13 +168,15 @@ onBeforeUnmount(() => {
       }"
     >
       <span class="star-shadow" />
-      <!-- v4.6 金属托座：黑铁底 + 暗金圈，让晶石像嵌在格子里 -->
+      <!-- 圆形黑铁暗金托座：略下沉，承托宝石 -->
       <span class="star-socket" />
-      <!-- v4.6 六边形切面晶石：多面渐变模拟切割反光，柔和内发光 -->
+      <!-- 细暗金金属包边：conic 明暗交替做雕花反光 -->
+      <span class="star-rim" />
+      <!-- 圆形切面水晶宝石：径向体积 + conic 切面 + 八边形台面 + 顶部高光 + 内发光 -->
       <span class="star-core" />
-      <!-- v4.6 阵营符号：我方星芒 ✦ / 对手叉形 ✕，形状通道与颜色无关 -->
-      <span class="star-mark" aria-hidden="true">{{ token.faction === 'ai' ? '✕' : '✦' }}</span>
-      <!-- 色相内芯：色相影响计分，保留为宝石下方小点供读取 -->
+      <!-- 中心暗金星芒符文：与棋盘统一，敌我同形，靠宝石颜色区分 -->
+      <span class="star-mark" aria-hidden="true">✦</span>
+      <!-- 色相内芯：影响计分，保留为宝石下方小点供读取；潮汐用中立青绿 -->
       <span class="star-hue-core" />
     </div>
   </div>
@@ -191,133 +194,167 @@ onBeforeUnmount(() => {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  /* v4.5：主色由阵营决定（暖金 / 冷蓝），色相只用在 .star-hue-core 小内芯 */
-  --fx: 232, 184, 75;
-  --fx-core: 255, 233, 176;
-  --fx-deep: 122, 78, 14;
-  --hue-dot: 255, 217, 138;
+  /* v4.7 我方暖金宝石 */
+  --gem: 232, 184, 75;
+  --gem-lit: 255, 232, 166;
+  --gem-deep: 112, 74, 14;
+  --gold: 206, 170, 104;
+  --glow-a: 0.34;
+  --lift: -3%;
 }
 .star-token.foe {
-  --fx: 91, 141, 255;
-  --fx-core: 186, 208, 255;
-  --fx-deep: 24, 52, 128;
+  /* v4.7 对手冷蓝宝石 */
+  --gem: 91, 141, 255;
+  --gem-lit: 197, 216, 255;
+  --gem-deep: 24, 46, 110;
+  --glow-a: 0.30;
 }
-/* 色相内芯配色：曦光金 / 潮汐青 / 幽影紫，面积很小不影响阵营辨识 */
+/* 色相内芯：曦光金 / 潮汐中立青绿 / 幽影紫，面积很小不影响阵营辨识 */
 .star-token.dawn { --hue-dot: 255, 217, 138; }
-.star-token.tide { --hue-dot: 127, 232, 224; }
+.star-token.tide { --hue-dot: 95, 224, 192; }
 .star-token.shade { --hue-dot: 183, 156, 255; }
 
-/* v4.6 下方柔和投影：贴地椭圆，让晶石稳稳嵌在格子里 */
+/* 贴地柔和投影：棋子略微上浮，投影留在底部 */
 .star-shadow {
   position: absolute;
-  inset: 14%;
+  inset: 16%;
   border-radius: 50%;
-  transform: translate(5%, 16%);
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0) 68%);
+  transform: translate(5%, 18%) scale(1.04);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.28) 45%, transparent 72%);
   filter: blur(3px);
 }
 
-/* v4.6 金属托座：黑铁底 + 暗金圈，六边形底座略大于晶石，营造嵌入感 */
+/* 圆形金属托座：黑铁同心圆 + 暗金双圈 + 顶部暖反光 */
 .star-socket {
   position: absolute;
-  inset: 12%;
-  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
-  background: linear-gradient(150deg, #2b2a33 0%, #14131b 38%, #1d1a20 62%, #0d0c11 100%);
+  inset: 10%;
+  border-radius: 50%;
+  transform: translateY(6%);
+  background: radial-gradient(circle at 50% 38%, #3a3641 0%, #1a1820 55%, #0c0b10 100%);
   box-shadow:
-    inset 0 0 0 2px rgba(159, 128, 66, 0.85),
-    inset 0 0 0 4px rgba(60, 52, 38, 0.9),
-    inset 0 2px 6px rgba(232, 184, 75, 0.28);
-  transform: translateY(7%);
+    inset 0 0 0 2px rgba(var(--gold), 0.85),
+    inset 0 0 0 4px rgba(40, 34, 24, 0.9),
+    inset 0 2px 5px rgba(var(--gem-lit), 0.3),
+    0 2px 5px rgba(0, 0, 0, 0.55);
 }
-/* 托座暗金高光：顶缘一道暖反光，强化金属质感 */
 .star-socket::before {
   content: '';
   position: absolute;
-  inset: 3px;
-  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
-  background: linear-gradient(180deg, rgba(232, 184, 75, 0.28) 0%, transparent 30%);
+  inset: 5%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(var(--gem-lit), 0.22) 0%, transparent 42%);
+  box-shadow: inset 0 0 0 1px rgba(var(--gold), 0.45);
 }
 
-/* v4.6 六边形切面晶石：三层渐变模拟多面切割与内部透光 */
+/* 细暗金包边：conic 明暗交替模拟雕花金属环反光 */
+.star-rim {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  transform: translateY(var(--lift));
+  background: conic-gradient(from 210deg,
+    #5b4827 0deg, #d8b878 42deg, #7a6336 88deg, #e6cd93 135deg,
+    #6b5630 180deg, #c9a85f 225deg, #574524 270deg, #dcbd7e 315deg, #5b4827 360deg);
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 14, 6, 0.7),
+    0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* 圆形切面水晶宝石：三层渐变叠出体积，不平涂 */
 .star-core {
   position: absolute;
-  inset: 20%;
-  clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%);
+  inset: 17%;
+  border-radius: 50%;
+  transform: translateY(var(--lift));
   background:
-    /* 上部主切面：偏亮的阵营色 */
-    linear-gradient(160deg, rgba(var(--fx-core), 0.98) 0%, rgba(var(--fx), 0.92) 42%, rgba(var(--fx-deep), 0.96) 100%),
-    /* 左切面：受光，提亮 */
-    linear-gradient(115deg, rgba(var(--fx-core), 0.55) 0%, transparent 46%);
-  /* 柔和同色系内发光（不刺眼）：内阴影做透光，外圈轻薄光晕 */
+    /* 台面柔亮 */
+    radial-gradient(circle at 40% 32%, rgba(255, 255, 255, 0.42) 0%, rgba(var(--gem-lit), 0.3) 30%, transparent 62%),
+    /* 放射状切面明暗 */
+    conic-gradient(from 15deg,
+      rgba(255, 255, 255, 0.26) 0deg, transparent 26deg,
+      rgba(0, 0, 0, 0.2) 52deg, transparent 78deg,
+      rgba(255, 255, 255, 0.22) 104deg, transparent 130deg,
+      rgba(0, 0, 0, 0.18) 156deg, transparent 182deg,
+      rgba(255, 255, 255, 0.2) 208deg, transparent 234deg,
+      rgba(0, 0, 0, 0.2) 260deg, transparent 286deg,
+      rgba(255, 255, 255, 0.26) 312deg, transparent 338deg,
+      rgba(255, 255, 255, 0.26) 360deg),
+    /* 球面体积：中心亮 → 边缘深 */
+    radial-gradient(circle at 38% 28%, rgba(var(--gem-lit), 1) 0%, rgba(var(--gem), 0.98) 42%, rgba(var(--gem-deep), 1) 100%);
   box-shadow:
-    inset 0 0 10px rgba(var(--fx-core), 0.55),
-    inset 2px 3px 8px rgba(255, 255, 255, 0.28),
-    inset -3px -4px 10px rgba(var(--fx-deep), 0.6),
-    0 0 9px rgba(var(--fx), 0.32);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+    inset 0 0 0 2px rgba(var(--gold), 0.92),
+    inset 0 3px 8px rgba(255, 255, 255, 0.48),
+    inset 0 -8px 14px rgba(var(--gem-deep), 0.85),
+    inset 0 0 14px rgba(var(--gem-lit), 0.38),
+    0 0 9px rgba(var(--gem), var(--glow-a));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
 }
-/* 切面高光：两条斜向亮带模拟钻石棱线反光（用伪元素叠在晶石上） */
+/* 顶部高光：椭圆柔光 */
 .star-core::before {
   content: '';
   position: absolute;
-  inset: 0;
-  clip-path: polygon(25% 4%, 50% 4%, 32% 50%, 50% 96%, 25% 96%, 0 50%);
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.04) 55%, transparent 100%);
+  inset: 8% 14% auto 14%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.18) 45%, transparent 72%);
+  transform: rotate(-12deg);
 }
+/* 中心八边形台面：切割面分层 */
 .star-core::after {
   content: '';
   position: absolute;
-  inset: 0;
-  clip-path: polygon(50% 4%, 75% 4%, 100% 50%, 75% 96%, 50% 96%, 68% 50%);
-  background: linear-gradient(205deg, rgba(var(--fx-core), 0.16) 0%, rgba(0, 0, 0, 0.22) 100%);
+  inset: 22%;
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+  background: linear-gradient(150deg, rgba(var(--gem-lit), 0.34) 0%, rgba(var(--gem), 0.1) 48%, rgba(var(--gem-deep), 0.3) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
-/* 阵营符号：内嵌于晶石中心的星芒 / 叉形，形状通道保证色盲可辨 */
+/* 中心暗金星芒符文：与棋盘统一，敌我同形 */
 .star-mark {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgb(var(--fx-core));
+  transform: translateY(var(--lift));
+  color: rgba(222, 190, 122, 0.96);
   font-weight: 700;
   line-height: 1;
-  text-shadow:
-    0 0 4px rgba(var(--fx-core), 0.95),
-    0 1px 2px rgba(0, 0, 0, 0.55);
-  font-size: 20px;
+  font-size: clamp(14px, 1.4vw, 21px);
+  text-shadow: 0 0 5px rgba(232, 184, 75, 0.55), 0 1px 2px rgba(0, 0, 0, 0.6);
 }
-.star-token.foe .star-mark { font-size: 24px; }
 
-/* 色相内芯：宝石下方小点，供读取影响计分的色相，不遮挡中心符号 */
+/* 色相内芯：宝石下方小点，供读取影响计分的色相，不遮挡中心符文 */
 .star-hue-core {
   position: absolute;
   left: 50%;
-  top: 78%;
-  width: 16%;
-  height: 10%;
+  top: 80%;
+  width: 13%;
+  height: 8%;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(var(--hue-dot)) 0%, rgba(var(--hue-dot), 0.5) 70%, transparent 100%);
-  box-shadow: 0 0 6px rgba(var(--hue-dot), 0.7);
-  opacity: 0.92;
+  background: radial-gradient(circle, rgb(var(--hue-dot)) 0%, rgba(var(--hue-dot), 0.5) 68%, transparent 100%);
+  box-shadow: 0 0 5px rgba(var(--hue-dot), 0.6);
+  opacity: 0.9;
 }
 
-/* 落子生成：晶石由内向外点亮并轻微回落 */
-.star-token.spawning .star-core { animation: token-spawn 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.star-token.spawning .star-socket { animation: token-socket 320ms ease-out both; }
+/* 落子生成：宝石由内向外点亮并轻微回落 */
+.star-token.spawning .star-core,
+.star-token.spawning .star-rim { animation: token-spawn 340ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.star-token.spawning .star-socket { animation: token-socket 340ms ease-out both; }
 
 @keyframes token-spawn {
-  from { transform: scale(0.32) rotate(-12deg); opacity: 0; filter: brightness(1.7); }
-  to { transform: scale(1) rotate(0); opacity: 1; filter: brightness(1); }
+  from { transform: translateY(var(--lift)) scale(0.34) rotate(-10deg); opacity: 0; }
+  to { transform: translateY(var(--lift)) scale(1) rotate(0); opacity: 1; }
 }
 @keyframes token-socket {
-  from { transform: translateY(7%) scale(0.6); opacity: 0; }
-  to { transform: translateY(7%) scale(1); opacity: 1; }
+  from { transform: translateY(6%) scale(0.7); opacity: 0; }
+  to { transform: translateY(6%) scale(1); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .star-token.spawning .star-core,
+  .star-token.spawning .star-rim,
   .star-token.spawning .star-socket { animation: none !important; }
 }
 </style>
