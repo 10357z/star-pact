@@ -9,6 +9,7 @@ uniform float uTime;
 uniform float uHover;
 uniform float uSelected;
 uniform vec3 uTint;
+uniform vec3 uHue;
 uniform sampler2D uNoise;
 
 void main() {
@@ -23,11 +24,22 @@ void main() {
 
   // WebGL1 使用 texture2D，禁止 texture() 与 #version 300 es。
   float grain = texture2D(uNoise, vUv * 2.0 + vec2(uTime * 0.02, uTime * 0.014)).r;
-  vec3 base = uTint * (0.52 + 0.3 * grain);
+
+  // v4.5：阵营色作整片主色；色相（影响计分）仅保留在中心约 1/3 半径的内芯，亮度压低避免抢阵营辨识。
+  float dCenter = length(vUv - 0.5);
+  float coreMask = 1.0 - smoothstep(0.11, 0.21, dCenter);
+  vec3 factionBase = uTint * (0.62 + 0.3 * grain);
+  vec3 hueCore = uHue * (0.42 + 0.22 * grain);
+  vec3 base = mix(factionBase, hueCore, coreMask * 0.85);
+
   vec3 col = base
-    + rainbow * (0.14 + 0.38 * uHover + 0.26 * uSelected) * scan
-    + vec3(0.34, 0.76, 1.0) * fres * (0.55 + 0.7 * uHover + 0.4 * uSelected);
-  col += vec3(0.2, 0.4, 0.7) * max(vCurl, 0.0) * 2.0;
+    + rainbow * (0.09 + 0.30 * uHover + 0.22 * uSelected) * scan
+    + uTint * fres * (0.8 + 0.7 * uHover + 0.5 * uSelected);
+  col += uTint * max(vCurl, 0.0) * 2.0;
+
+  // 选中/悬停时加一圈明显同色描边（棋盘边缘），只影响表现层。
+  float edge = smoothstep(0.40, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
+  col += uTint * edge * (0.18 + 0.85 * uHover + 1.2 * uSelected);
 
   gl_FragColor = vec4(col, 0.90 + fres * 0.10);
 }

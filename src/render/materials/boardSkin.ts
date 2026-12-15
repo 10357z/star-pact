@@ -15,7 +15,8 @@ function loadTexture(url: string): THREE.Texture {
   const tex = new THREE.TextureLoader().load(url)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 4
-  tex.needsUpdate = true
+  // TextureLoader 在图像解码完成后会自行标记更新；此处手动 needsUpdate 会在首帧
+  // 图像尚未就绪时触发 WebGL 的 "no image data found" 警告，故移除。
   return tex
 }
 

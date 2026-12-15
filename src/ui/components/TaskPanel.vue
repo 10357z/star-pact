@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
         {{ targetLabel(target) }}
       </button>
     </div>
-    <div class="foe-progress">对手已达成 {{ store.game?.ai.completed.length ?? 0 }} / {{ tasks.length }}</div>
+    <div class="foe-progress"><i class="foe-mark" aria-hidden="true">◎</i>对手已达成 {{ store.game?.ai.completed.length ?? 0 }} / {{ tasks.length }}</div>
   </div>
 </template>
 
@@ -298,29 +298,39 @@ onBeforeUnmount(() => {
   flex: 0 0 100%;
   font-size: 10px;
   letter-spacing: 1px;
-  color: var(--cyan);
+  color: var(--faction-neutral);
   margin-bottom: 2px;
 }
 .target-btn {
   padding: 4px 7px;
-  border: 1px solid rgba(127, 232, 224, 0.4);
+  border: 1px solid rgba(95, 224, 192, 0.4);
   border-radius: 6px;
-  background: rgba(127, 232, 224, 0.07);
-  color: var(--cyan);
+  background: rgba(95, 224, 192, 0.07);
+  color: var(--faction-neutral);
   font-size: 9px;
   transition: border-color var(--ease), background var(--ease), box-shadow var(--ease);
 }
 .target-btn:hover {
-  border-color: var(--cyan);
-  background: rgba(127, 232, 224, 0.16);
-  box-shadow: 0 0 12px rgba(127, 232, 224, 0.25);
+  border-color: var(--faction-neutral);
+  background: rgba(95, 224, 192, 0.16);
+  box-shadow: 0 0 12px rgba(95, 224, 192, 0.25);
 }
 .foe-progress {
   margin-top: 12px;
   padding-top: 8px;
   border-top: 1px solid var(--glass-panel-border);
   font-size: 10px;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
+}
+/* v4.5 对手阵营标记：冷蓝圆环，与棋子上对手符号一致 */
+.foe-mark {
+  display: inline-block;
+  margin-right: 5px;
+  color: var(--faction-ai);
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1;
+  text-shadow: 0 0 8px var(--faction-ai-glow);
 }
 @keyframes panel-in {
   from { opacity: 0; transform: translateX(10px); }

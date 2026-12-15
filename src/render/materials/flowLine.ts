@@ -3,14 +3,14 @@ import { CONFIG } from '../../core/config'
 import vertexShader from '../shaders/flow.vert?raw'
 import fragmentShader from '../shaders/flow.frag?raw'
 
-export function createFlowMaterial(color: THREE.Color): THREE.ShaderMaterial {
+/** v4.5：连线颜色改由逐顶点 aColor 传入（同阵营连通块整段同色），不再使用全局 uColor。 */
+export function createFlowMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: CONFIG.shaders.flowSpeed },
-      uColor: { value: color.clone() },
     },
     transparent: true,
     depthWrite: false,

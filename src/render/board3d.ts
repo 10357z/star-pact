@@ -6,19 +6,86 @@ import { createFlowMaterial, updateFlowTime } from './materials/flowLine'
 import { createHoloMaterial, createNoiseTexture, setHoloState, updateHoloTime } from './materials/holoCard'
 import { applyAtlasUV, atlasSlot, createBoardTextures, FRAME_INSET, type BoardTextures } from './materials/boardSkin'
 
+/** 色相仅作棋子中心内芯：它影响计分，所以必须仍可读取，但不再是阵营辨识的主信号。 */
 const HUE_COLOR: Record<Hue, string> = {
   dawn: '#ffd98a',
   tide: '#7fe8e0',
   shade: '#b79cff',
 }
 
+/** v4.5 阵营主色：我方暖金 / 对手冷蓝，冷暖强对比，且都远离深蓝紫背景。 */
 const FACTION_COLOR: Record<Faction, string> = {
-  player: '#8ee8ff',
-  ai: '#ff9ec7',
+  player: '#E8B84B',
+  ai: '#5B8DFF',
+}
+/** 同色系发光色，比主色更亮，用于外发光与接口点。 */
+const FACTION_GLOW: Record<Faction, string> = {
+  player: '#FFD98A',
+  ai: '#9DBBFF',
+}
+/** 阵营符号：我方四角星芒，对手空心圆环，与色相/颜色无关的第二辨识通道。 */
+const FACTION_MARK: Record<Faction, 'star' | 'ring'> = {
+  player: 'star',
+  ai: 'ring',
 }
 
 /** 格子可见尺寸占格距比例：v4.3 调到 0.98 让格子紧贴（目标图几乎无缝），与拾取平面一致。 */
 const CELL_FILL = 0.98
+
+/**
+ * v4.5 程序化生成阵营符号（星芒 / 圆环）与径向光晕。
+ * 用 DataTexture 直接填像素，不依赖 canvas 2D，避免无头 / 软件渲染下
+ * “Texture marked for update but no image data found” 的兼容问题，且确定性无随机。
+ */
+function makeDataTexture(size: number, fill: (nx: number, ny: number, r: number) => number): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const nx = (x + 0.5) / size * 2 - 1
+      const ny = (y + 0.5) / size * 2 - 1
+      const r = Math.sqrt(nx * nx + ny * ny)
+      const a = Math.max(0, Math.min(1, fill(nx, ny, r)))
+      const i = (y * size + x) * 4
+      data[i] = 255
+      data[i + 1] = 255
+      data[i + 2] = 255
+      data[i + 3] = Math.round(a * 255)
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+  texture.minFilter = THREE.LinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+/** 四角星芒 ✦：四方向伸出尖角，对角收窄。 */
+function createStarMarkTexture(): THREE.DataTexture {
+  return makeDataTexture(128, (nx, ny, r) => {
+    if (r > 0.92) return 0
+    const theta = Math.atan2(ny, nx)
+    const spike = Math.pow(Math.abs(Math.cos(2 * theta)), 10)
+    const outer = 0.22 + 0.68 * spike
+    return r <= outer ? 1 : 0
+  })
+}
+
+/** 空心圆环 ◎ + 中心点，与星芒剪影拉开形状差异，小屏缩略也能辨认。 */
+function createRingMarkTexture(): THREE.DataTexture {
+  return makeDataTexture(128, (nx, ny, r) => {
+    if (Math.abs(r - 0.62) <= 0.11) return 1
+    if (r <= 0.14) return 1
+    return 0
+  })
+}
+
+/** 径向柔和光晕，用于棋子同色系外发光。 */
+function createGlowTexture(): THREE.DataTexture {
+  return makeDataTexture(128, (_nx, _ny, r) => {
+    const t = Math.max(0, 1 - r / 1.0)
+    return 0.85 * Math.pow(t, 1.6)
+  })
+}
 
 interface StarVisual {
   readonly group: THREE.Group
@@ -41,6 +108,19 @@ export class Board3D {
   private readonly cardGeometry = new THREE.PlaneGeometry(1, 1)
   private readonly pipGeometry = new THREE.SphereGeometry(1, 8, 6)
   private readonly borderGeometry = new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1))
+  /** v4.5 阵营符号 / 光晕纹理与材质：所有棋子共享，dispose 时统一释放。 */
+  private readonly starMarkTextures: Record<Faction, THREE.DataTexture> = {
+    player: FACTION_MARK.player === 'star' ? createStarMarkTexture() : createRingMarkTexture(),
+    ai: FACTION_MARK.ai === 'star' ? createStarMarkTexture() : createRingMarkTexture(),
+  }
+  private readonly glowTexture = createGlowTexture()
+  private readonly markMaterials: Record<Faction, THREE.MeshBasicMaterial>
+  private readonly glowMaterials: Record<Faction, THREE.MeshBasicMaterial>
+  private readonly backingMaterials: Record<Faction, THREE.MeshBasicMaterial>
+  private readonly pipMaterials: Record<Faction, THREE.MeshBasicMaterial>
+  private readonly shadowMaterial = new THREE.MeshBasicMaterial({
+    color: '#000000', transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide,
+  })
   /** v4.3 目标整图方案：格子图集 + 目标外框纹理，仅外观，不参与判定。 */
   private readonly boardTextures: BoardTextures = createBoardTextures()
   private readonly frameMaterial = new THREE.MeshBasicMaterial({
@@ -52,7 +132,7 @@ export class Board3D {
   })
   /** 压暗金低亮的格边细线，替代原蓝色描边。 */
   private readonly borderMaterial = new THREE.LineBasicMaterial({ color: '#8a7448', transparent: true, opacity: 0.5 })
-  private readonly flowMaterial = createFlowMaterial(new THREE.Color('#8fe9ff'))
+  private readonly flowMaterial = createFlowMaterial()
   private frameMesh: THREE.Mesh | null = null
   private lineMesh: THREE.LineSegments | null = null
   private size = 0
@@ -64,6 +144,37 @@ export class Board3D {
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.scene = scene
     this.camera = camera
+    const makeMark = (faction: Faction): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({
+      map: this.starMarkTextures[faction],
+      color: FACTION_GLOW[faction],
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+    const makeGlow = (faction: Faction): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({
+      map: this.glowTexture,
+      color: FACTION_GLOW[faction],
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    })
+    const makeBacking = (faction: Faction): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({
+      color: FACTION_COLOR[faction],
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+    const makePip = (faction: Faction): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({
+      color: FACTION_GLOW[faction],
+    })
+    this.markMaterials = { player: makeMark('player'), ai: makeMark('ai') }
+    this.glowMaterials = { player: makeGlow('player'), ai: makeGlow('ai') }
+    this.backingMaterials = { player: makeBacking('player'), ai: makeBacking('ai') }
+    this.pipMaterials = { player: makePip('player'), ai: makePip('ai') }
     scene.add(this.root)
   }
 
@@ -175,27 +286,44 @@ export class Board3D {
   private createStarVisual(star: PlacedStar): StarVisual {
     const group = new THREE.Group()
     group.position.copy(this.worldOf(star.row, star.col))
+    const faction = star.faction
 
-    const backing = new THREE.Mesh(
-      this.cardGeometry,
-      new THREE.MeshBasicMaterial({
-        color: FACTION_COLOR[star.faction],
-        transparent: true,
-        opacity: 0.28,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    )
-    backing.scale.set(this.cell * 0.86, this.cell * 0.86, 1)
+    // 下方投影：暗色偏移面片，让棋子从深色格子里浮出来（纯表现，不参与拾取）。
+    const shadow = new THREE.Mesh(this.cardGeometry, this.shadowMaterial)
+    shadow.scale.set(this.cell * 0.7, this.cell * 0.7, 1)
+    shadow.position.set(this.cell * 0.05, -this.cell * 0.07, -0.06)
+    group.add(shadow)
+
+    // 同色系外发光：加法混合的径向光晕，比棋子略大，颜色跟随阵营。
+    const glow = new THREE.Mesh(this.cardGeometry, this.glowMaterials[faction])
+    glow.scale.set(this.cell * 1.16, this.cell * 1.16, 1)
+    glow.position.z = -0.04
+    group.add(glow)
+
+    // 阵营色实心背板：从原来的 28% 淡块提高不透明度，成为阵营色的第一视觉信号。
+    const backing = new THREE.Mesh(this.cardGeometry, this.backingMaterials[faction])
+    backing.scale.set(this.cell * 0.82, this.cell * 0.82, 1)
     backing.position.z = -0.02
     group.add(backing)
 
-    const material = createHoloMaterial(new THREE.Color(HUE_COLOR[star.hue]), this.noise)
+    // 卡面：阵营色主导 + 色相内芯，二者都只影响外观。
+    const material = createHoloMaterial(
+      new THREE.Color(FACTION_COLOR[faction]),
+      new THREE.Color(HUE_COLOR[star.hue]),
+      this.noise,
+    )
     const card = new THREE.Mesh(this.cardGeometry, material)
-    card.scale.set(this.cell * 0.78, this.cell * 0.78, 1)
+    card.scale.set(this.cell * 0.74, this.cell * 0.74, 1)
     group.add(card)
 
-    const pipMaterial = new THREE.MeshBasicMaterial({ color: HUE_COLOR[star.hue] })
+    // 阵营符号：我方四角星芒 / 对手空心圆环，形状通道与颜色无关。
+    const mark = new THREE.Mesh(this.cardGeometry, this.markMaterials[faction])
+    mark.scale.set(this.cell * 0.42, this.cell * 0.42, 1)
+    mark.position.z = 0.02
+    group.add(mark)
+
+    // 接口点与光度点用阵营发光色，颜色归属一致；保留位置与数量，规则不变。
+    const pipMaterial = this.pipMaterials[faction]
     for (const edge of EDGES) {
       if (!star.ports[edge]) continue
       const delta = EDGE_DELTA[edge]
@@ -224,6 +352,7 @@ export class Board3D {
     const positions: number[] = []
     const ts: number[] = []
     const seeds: number[] = []
+    const colors: number[] = []
     for (let r = 0; r < state.size; r += 1) {
       for (let c = 0; c < state.size; c += 1) {
         const star = starAt(state, r, c)
@@ -237,6 +366,9 @@ export class Board3D {
           ts.push(0, 1)
           const seed = ((r * 7 + c * 13) % 11) / 11
           seeds.push(seed, seed)
+          // 规则保证 canLink 只在同阵营间成立，整段用该阵营发光色。
+          const rgb = new THREE.Color(FACTION_GLOW[star.faction])
+          colors.push(rgb.r, rgb.g, rgb.b, rgb.r, rgb.g, rgb.b)
         }
       }
     }
@@ -245,6 +377,7 @@ export class Board3D {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geometry.setAttribute('aT', new THREE.Float32BufferAttribute(ts, 1))
     geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1))
+    geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3))
     this.lineMesh = new THREE.LineSegments(geometry, this.flowMaterial)
     this.root.add(this.lineMesh)
   }
@@ -345,6 +478,14 @@ export class Board3D {
     this.frameMaterial.dispose()
     this.flowMaterial.dispose()
     this.noise.dispose()
+    Object.values(this.markMaterials).forEach((m) => m.dispose())
+    Object.values(this.glowMaterials).forEach((m) => m.dispose())
+    Object.values(this.backingMaterials).forEach((m) => m.dispose())
+    Object.values(this.pipMaterials).forEach((m) => m.dispose())
+    this.shadowMaterial.dispose()
+    this.starMarkTextures.player.dispose()
+    this.starMarkTextures.ai.dispose()
+    this.glowTexture.dispose()
     this.scene.remove(this.root)
   }
 }

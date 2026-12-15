@@ -26,7 +26,15 @@ export function createNoiseTexture(): THREE.DataTexture {
   return texture
 }
 
-export function createHoloMaterial(tint: THREE.Color, noise: THREE.DataTexture): THREE.ShaderMaterial {
+/**
+ * v4.5 阵营辨识度：factionTint 为阵营主色（暖金 / 冷蓝），hueTint 仅作中心小面积内芯，
+ * 让「阵营一眼可辨」与「色相可读取（影响计分）」同时成立。二者都只作用于表现，不写状态。
+ */
+export function createHoloMaterial(
+  factionTint: THREE.Color,
+  hueTint: THREE.Color,
+  noise: THREE.DataTexture,
+): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
@@ -34,7 +42,8 @@ export function createHoloMaterial(tint: THREE.Color, noise: THREE.DataTexture):
       uTime: { value: 0 },
       uHover: { value: 0 },
       uSelected: { value: 0 },
-      uTint: { value: tint.clone() },
+      uTint: { value: factionTint.clone() },
+      uHue: { value: hueTint.clone() },
       uNoise: { value: noise },
     },
     transparent: true,

@@ -32,7 +32,7 @@ const attention = computed(() => {
   return state.mainUsed && state.spellUsed && state.swapUsed
 })
 
-/** v4.0 回合归属：玩家金 / 对手紫，回合切换时驱动淡入与柔和闪烁。 */
+/** v4.5 回合归属：玩家暖金 / 对手冷蓝，回合切换时驱动淡入与柔和闪烁。 */
 const phaseClass = computed(() => {
   const state = store.game
   if (state === null) return ''
@@ -99,17 +99,17 @@ const phaseKey = computed(() => {
 }
 .turn-hint.player .spark { animation: turn-spark-player 2.4s ease-in-out infinite; }
 .turn-hint.foe .spark {
-  color: var(--violet);
+  color: var(--faction-ai);
   animation: turn-spark-foe 1.8s ease-in-out infinite;
 }
-.turn-hint.foe { border-color: rgba(183, 156, 255, 0.5); }
+.turn-hint.foe { border-color: rgba(91, 141, 255, 0.55); }
 @keyframes turn-spark-player {
-  0%, 100% { opacity: 0.7; text-shadow: 0 0 4px rgba(255, 217, 138, 0.4); }
+  0%, 100% { opacity: 0.7; text-shadow: 0 0 4px rgba(232, 184, 75, 0.45); }
   50% { opacity: 1; text-shadow: 0 0 12px rgba(255, 217, 138, 0.9); }
 }
 @keyframes turn-spark-foe {
-  0%, 100% { opacity: 0.6; text-shadow: 0 0 4px rgba(183, 156, 255, 0.4); }
-  50% { opacity: 1; text-shadow: 0 0 12px rgba(183, 156, 255, 0.9); }
+  0%, 100% { opacity: 0.6; text-shadow: 0 0 4px rgba(91, 141, 255, 0.45); }
+  50% { opacity: 1; text-shadow: 0 0 12px rgba(91, 141, 255, 0.9); }
 }
 .replay {
   flex: 0 0 auto;

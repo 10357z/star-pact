@@ -166,10 +166,14 @@ onBeforeUnmount(() => {
         height: `${token.size}px`,
       }"
     >
+      <span class="star-shadow" />
       <span class="star-aura" />
       <span class="star-orbit" />
       <span class="star-core" />
-      <span class="star-cross" />
+      <!-- v4.5 阵营符号：我方星芒 / 对手圆环，形状与颜色无关的辨识通道 -->
+      <span class="star-mark" aria-hidden="true">{{ token.faction === 'ai' ? '◎' : '✦' }}</span>
+      <!-- v4.5 色相内芯：色相影响计分，保留为 center 小点供读取 -->
+      <span class="star-hue-core" />
       <i class="star-mote m1" />
       <i class="star-mote m2" />
       <i class="star-mote m3" />
@@ -189,56 +193,91 @@ onBeforeUnmount(() => {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  --fx: 255, 217, 138;
-  --fx-core: 255, 243, 214;
-  --fx-deep: 150, 96, 20;
+  /* v4.5：主色由阵营决定（暖金 / 冷蓝），色相只用在 .star-hue-core 小内芯 */
+  --fx: 232, 184, 75;
+  --fx-core: 255, 233, 176;
+  --fx-deep: 122, 78, 14;
+  --hue-dot: 255, 217, 138;
 }
-.star-token.tide { --fx: 127, 232, 224; --fx-core: 224, 255, 253; --fx-deep: 16, 94, 110; }
-.star-token.shade { --fx: 183, 156, 255; --fx-core: 226, 213, 255; --fx-deep: 34, 18, 62; }
-.star-token.foe { opacity: 0.78; }
+.star-token.foe {
+  --fx: 91, 141, 255;
+  --fx-core: 186, 208, 255;
+  --fx-deep: 24, 52, 128;
+}
+/* 色相内芯配色：曦光金 / 潮汐青 / 幽影紫，面积很小不影响阵营辨识 */
+.star-token.dawn { --hue-dot: 255, 217, 138; }
+.star-token.tide { --hue-dot: 127, 232, 224; }
+.star-token.shade { --hue-dot: 183, 156, 255; }
 
+/* 下方投影：让棋子从深色格子里浮出来 */
+.star-shadow {
+  position: absolute;
+  inset: 16%;
+  border-radius: 50%;
+  transform: translate(6%, 12%);
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 70%);
+  filter: blur(3px);
+}
 .star-aura {
   position: absolute;
-  inset: 2%;
+  inset: -4%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--fx), 0.22) 0%, rgba(var(--fx), 0.1) 46%, transparent 72%);
-  filter: blur(2px);
+  background: radial-gradient(circle, rgba(var(--fx), 0.34) 0%, rgba(var(--fx), 0.14) 46%, transparent 72%);
+  filter: blur(3px);
 }
 .star-orbit {
   position: absolute;
   inset: 6%;
-  border: 1px solid rgba(var(--fx), 0.55);
-  border-left-color: rgba(var(--fx), 0.08);
-  border-right-color: rgba(var(--fx), 0.08);
+  border: 1px solid rgba(var(--fx), 0.78);
+  border-left-color: rgba(var(--fx), 0.12);
+  border-right-color: rgba(var(--fx), 0.12);
   border-radius: 50%;
-  box-shadow: 0 0 10px rgba(var(--fx), 0.28);
+  box-shadow: 0 0 12px rgba(var(--fx), 0.5);
   animation: token-orbit 9s linear infinite;
 }
 .star-token.foe .star-orbit {
   border-style: dashed;
-  border-color: rgba(var(--fx), 0.42);
+  border-color: rgba(var(--fx), 0.7);
+  border-left-color: rgba(var(--fx), 0.12);
+  border-right-color: rgba(var(--fx), 0.12);
 }
 .star-core {
   position: absolute;
   inset: 24%;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 34%, rgb(var(--fx-core)) 0%, rgba(var(--fx), 0.96) 34%, rgba(var(--fx-deep), 0.92) 78%, rgba(var(--fx-deep), 0.25) 100%);
+  background: radial-gradient(circle at 38% 34%, rgb(var(--fx-core)) 0%, rgba(var(--fx), 0.97) 34%, rgba(var(--fx-deep), 0.94) 78%, rgba(var(--fx-deep), 0.28) 100%);
   box-shadow:
-    0 0 12px rgba(var(--fx), 0.55),
-    0 0 26px rgba(var(--fx), 0.28),
-    inset 0 0 8px rgba(var(--fx-core), 0.5);
+    0 0 14px rgba(var(--fx), 0.75),
+    0 0 30px rgba(var(--fx), 0.42),
+    inset 0 0 8px rgba(var(--fx-core), 0.6);
 }
-.star-cross {
+/* 阵营符号：小屏缩略下靠形状即可分辨归属 */
+.star-mark {
   position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  background:
-    linear-gradient(90deg, transparent 47%, rgba(var(--fx-core), 0.34) 50%, transparent 53%),
-    linear-gradient(0deg, transparent 47%, rgba(var(--fx-core), 0.34) 50%, transparent 53%);
-  opacity: 0;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--fx-core));
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 6px rgba(var(--fx), 0.9), 0 0 12px rgba(var(--fx), 0.6);
+  font-size: 22px;
 }
-.star-token.dawn .star-cross { opacity: 0.65; }
-.star-token.tide .star-core { animation: token-flow 4.2s ease-in-out infinite; }
+.star-token.foe .star-mark { font-size: 26px; }
+/* 色相内芯：中心小点，供读取影响计分的色相 */
+.star-hue-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  height: 22%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--hue-dot)) 0%, rgba(var(--hue-dot), 0.55) 70%, transparent 100%);
+  box-shadow: 0 0 8px rgba(var(--hue-dot), 0.8);
+  opacity: 0.9;
+}
 .star-mote {
   position: absolute;
   width: 8%;
@@ -259,10 +298,6 @@ onBeforeUnmount(() => {
 
 @keyframes token-orbit {
   to { transform: rotate(360deg); }
-}
-@keyframes token-flow {
-  0%, 100% { transform: scale(1); filter: brightness(1); }
-  50% { transform: scale(1.06); filter: brightness(1.16); }
 }
 @keyframes token-drift-a {
   0%, 100% { transform: translate(0, 0); opacity: 0.35; }
@@ -286,7 +321,6 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .star-orbit,
-  .star-token.tide .star-core,
   .star-mote,
   .star-token.spawning .star-core,
   .star-token.spawning .star-aura { animation: none !important; }

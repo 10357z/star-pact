@@ -18,7 +18,7 @@ const available = computed(() =>
 )
 const phase = computed(() => store.game?.phase ?? 'player')
 const stageLabel = computed(() => (phase.value === 'over' ? '结算阶段' : '行动阶段'))
-/** 我方=亮金，对方=冷紫，结算=暗色 */
+/** v4.5 我方=暖金，对方=冷蓝，结算=暗色 */
 const actorTone = computed(() =>
   phase.value === 'player' ? 'mine' : phase.value === 'ai' ? 'foe' : 'idle',
 )
@@ -142,14 +142,14 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 9px currentColor;
 }
 .actor.mine {
-  color: var(--gold);
-  border-color: rgba(255, 217, 138, 0.5);
-  box-shadow: 0 0 14px rgba(255, 217, 138, 0.18);
+  color: var(--faction-player);
+  border-color: rgba(232, 184, 75, 0.55);
+  box-shadow: 0 0 14px rgba(232, 184, 75, 0.22);
 }
 .actor.foe {
-  color: var(--violet);
-  border-color: rgba(183, 156, 255, 0.5);
-  box-shadow: 0 0 14px rgba(183, 156, 255, 0.18);
+  color: var(--faction-ai);
+  border-color: rgba(91, 141, 255, 0.55);
+  box-shadow: 0 0 14px rgba(91, 141, 255, 0.22);
 }
 .actor.idle {
   color: var(--ink-faint);

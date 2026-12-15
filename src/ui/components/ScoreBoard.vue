@@ -77,11 +77,12 @@ const stats = computed(() => {
   transition: color var(--ease);
 }
 .score-row.mine strong {
-  color: var(--gold);
-  text-shadow: 0 0 12px rgba(255, 217, 138, 0.28);
+  color: var(--faction-player);
+  text-shadow: 0 0 12px var(--faction-player-glow);
 }
 .score-row.foe strong {
-  color: var(--violet);
+  color: var(--faction-ai);
+  text-shadow: 0 0 12px var(--faction-ai-glow);
 }
 .sep {
   height: 1px;
