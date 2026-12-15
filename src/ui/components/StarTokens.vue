@@ -167,16 +167,14 @@ onBeforeUnmount(() => {
       }"
     >
       <span class="star-shadow" />
-      <span class="star-aura" />
-      <span class="star-orbit" />
+      <!-- v4.6 金属托座：黑铁底 + 暗金圈，让晶石像嵌在格子里 -->
+      <span class="star-socket" />
+      <!-- v4.6 六边形切面晶石：多面渐变模拟切割反光，柔和内发光 -->
       <span class="star-core" />
-      <!-- v4.5 阵营符号：我方星芒 / 对手圆环，形状与颜色无关的辨识通道 -->
-      <span class="star-mark" aria-hidden="true">{{ token.faction === 'ai' ? '◎' : '✦' }}</span>
-      <!-- v4.5 色相内芯：色相影响计分，保留为 center 小点供读取 -->
+      <!-- v4.6 阵营符号：我方星芒 ✦ / 对手叉形 ✕，形状通道与颜色无关 -->
+      <span class="star-mark" aria-hidden="true">{{ token.faction === 'ai' ? '✕' : '✦' }}</span>
+      <!-- 色相内芯：色相影响计分，保留为宝石下方小点供读取 -->
       <span class="star-hue-core" />
-      <i class="star-mote m1" />
-      <i class="star-mote m2" />
-      <i class="star-mote m3" />
     </div>
   </div>
 </template>
@@ -209,49 +207,72 @@ onBeforeUnmount(() => {
 .star-token.tide { --hue-dot: 127, 232, 224; }
 .star-token.shade { --hue-dot: 183, 156, 255; }
 
-/* 下方投影：让棋子从深色格子里浮出来 */
+/* v4.6 下方柔和投影：贴地椭圆，让晶石稳稳嵌在格子里 */
 .star-shadow {
   position: absolute;
-  inset: 16%;
+  inset: 14%;
   border-radius: 50%;
-  transform: translate(6%, 12%);
-  background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 70%);
+  transform: translate(5%, 16%);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0) 68%);
   filter: blur(3px);
 }
-.star-aura {
+
+/* v4.6 金属托座：黑铁底 + 暗金圈，六边形底座略大于晶石，营造嵌入感 */
+.star-socket {
   position: absolute;
-  inset: -4%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--fx), 0.34) 0%, rgba(var(--fx), 0.14) 46%, transparent 72%);
-  filter: blur(3px);
+  inset: 12%;
+  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
+  background: linear-gradient(150deg, #2b2a33 0%, #14131b 38%, #1d1a20 62%, #0d0c11 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(159, 128, 66, 0.85),
+    inset 0 0 0 4px rgba(60, 52, 38, 0.9),
+    inset 0 2px 6px rgba(232, 184, 75, 0.28);
+  transform: translateY(7%);
 }
-.star-orbit {
+/* 托座暗金高光：顶缘一道暖反光，强化金属质感 */
+.star-socket::before {
+  content: '';
   position: absolute;
-  inset: 6%;
-  border: 1px solid rgba(var(--fx), 0.78);
-  border-left-color: rgba(var(--fx), 0.12);
-  border-right-color: rgba(var(--fx), 0.12);
-  border-radius: 50%;
-  box-shadow: 0 0 12px rgba(var(--fx), 0.5);
-  animation: token-orbit 9s linear infinite;
+  inset: 3px;
+  clip-path: polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0 50%);
+  background: linear-gradient(180deg, rgba(232, 184, 75, 0.28) 0%, transparent 30%);
 }
-.star-token.foe .star-orbit {
-  border-style: dashed;
-  border-color: rgba(var(--fx), 0.7);
-  border-left-color: rgba(var(--fx), 0.12);
-  border-right-color: rgba(var(--fx), 0.12);
-}
+
+/* v4.6 六边形切面晶石：三层渐变模拟多面切割与内部透光 */
 .star-core {
   position: absolute;
-  inset: 24%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 34%, rgb(var(--fx-core)) 0%, rgba(var(--fx), 0.97) 34%, rgba(var(--fx-deep), 0.94) 78%, rgba(var(--fx-deep), 0.28) 100%);
+  inset: 20%;
+  clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%);
+  background:
+    /* 上部主切面：偏亮的阵营色 */
+    linear-gradient(160deg, rgba(var(--fx-core), 0.98) 0%, rgba(var(--fx), 0.92) 42%, rgba(var(--fx-deep), 0.96) 100%),
+    /* 左切面：受光，提亮 */
+    linear-gradient(115deg, rgba(var(--fx-core), 0.55) 0%, transparent 46%);
+  /* 柔和同色系内发光（不刺眼）：内阴影做透光，外圈轻薄光晕 */
   box-shadow:
-    0 0 14px rgba(var(--fx), 0.75),
-    0 0 30px rgba(var(--fx), 0.42),
-    inset 0 0 8px rgba(var(--fx-core), 0.6);
+    inset 0 0 10px rgba(var(--fx-core), 0.55),
+    inset 2px 3px 8px rgba(255, 255, 255, 0.28),
+    inset -3px -4px 10px rgba(var(--fx-deep), 0.6),
+    0 0 9px rgba(var(--fx), 0.32);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
 }
-/* 阵营符号：小屏缩略下靠形状即可分辨归属 */
+/* 切面高光：两条斜向亮带模拟钻石棱线反光（用伪元素叠在晶石上） */
+.star-core::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(25% 4%, 50% 4%, 32% 50%, 50% 96%, 25% 96%, 0 50%);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.04) 55%, transparent 100%);
+}
+.star-core::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 4%, 75% 4%, 100% 50%, 75% 96%, 50% 96%, 68% 50%);
+  background: linear-gradient(205deg, rgba(var(--fx-core), 0.16) 0%, rgba(0, 0, 0, 0.22) 100%);
+}
+
+/* 阵营符号：内嵌于晶石中心的星芒 / 叉形，形状通道保证色盲可辨 */
 .star-mark {
   position: absolute;
   inset: 0;
@@ -261,69 +282,42 @@ onBeforeUnmount(() => {
   color: rgb(var(--fx-core));
   font-weight: 700;
   line-height: 1;
-  text-shadow: 0 0 6px rgba(var(--fx), 0.9), 0 0 12px rgba(var(--fx), 0.6);
-  font-size: 22px;
+  text-shadow:
+    0 0 4px rgba(var(--fx-core), 0.95),
+    0 1px 2px rgba(0, 0, 0, 0.55);
+  font-size: 20px;
 }
-.star-token.foe .star-mark { font-size: 26px; }
-/* 色相内芯：中心小点，供读取影响计分的色相 */
+.star-token.foe .star-mark { font-size: 24px; }
+
+/* 色相内芯：宝石下方小点，供读取影响计分的色相，不遮挡中心符号 */
 .star-hue-core {
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: 22%;
-  height: 22%;
+  top: 78%;
+  width: 16%;
+  height: 10%;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(var(--hue-dot)) 0%, rgba(var(--hue-dot), 0.55) 70%, transparent 100%);
-  box-shadow: 0 0 8px rgba(var(--hue-dot), 0.8);
-  opacity: 0.9;
+  background: radial-gradient(circle, rgb(var(--hue-dot)) 0%, rgba(var(--hue-dot), 0.5) 70%, transparent 100%);
+  box-shadow: 0 0 6px rgba(var(--hue-dot), 0.7);
+  opacity: 0.92;
 }
-.star-mote {
-  position: absolute;
-  width: 8%;
-  height: 8%;
-  border-radius: 50%;
-  background: rgba(var(--fx-core), 0.9);
-  box-shadow: 0 0 6px rgba(var(--fx), 0.7);
-  opacity: 0;
-}
-.star-token.shade .star-mote { opacity: 0.85; }
-.star-mote.m1 { left: 12%; top: 30%; animation: token-drift-a 5s ease-in-out infinite; }
-.star-mote.m2 { right: 14%; top: 54%; animation: token-drift-b 6.4s ease-in-out infinite; }
-.star-mote.m3 { left: 46%; bottom: 9%; animation: token-drift-a 7.2s ease-in-out infinite reverse; }
 
-/* 落子生成：星核由内向外点亮 */
-.star-token.spawning .star-core { animation: token-spawn 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.star-token.spawning .star-aura { animation: token-aura 300ms ease-out both; }
+/* 落子生成：晶石由内向外点亮并轻微回落 */
+.star-token.spawning .star-core { animation: token-spawn 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.star-token.spawning .star-socket { animation: token-socket 320ms ease-out both; }
 
-@keyframes token-orbit {
-  to { transform: rotate(360deg); }
-}
-@keyframes token-drift-a {
-  0%, 100% { transform: translate(0, 0); opacity: 0.35; }
-  50% { transform: translate(14%, -10%); opacity: 0.95; }
-}
-@keyframes token-drift-b {
-  0%, 100% { transform: translate(0, 0); opacity: 0.7; }
-  50% { transform: translate(-12%, 12%); opacity: 0.3; }
-}
 @keyframes token-spawn {
-  from { transform: scale(0.25); opacity: 0; filter: brightness(1.8); }
-  to { transform: scale(1); opacity: 1; filter: brightness(1); }
+  from { transform: scale(0.32) rotate(-12deg); opacity: 0; filter: brightness(1.7); }
+  to { transform: scale(1) rotate(0); opacity: 1; filter: brightness(1); }
 }
-@keyframes token-aura {
-  from { transform: scale(0.4); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+@keyframes token-socket {
+  from { transform: translateY(7%) scale(0.6); opacity: 0; }
+  to { transform: translateY(7%) scale(1); opacity: 1; }
 }
 
-@media (max-width: 640px) {
-  .star-mote.m3 { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .star-orbit,
-  .star-mote,
   .star-token.spawning .star-core,
-  .star-token.spawning .star-aura { animation: none !important; }
-  .star-mote { opacity: 0.6; }
+  .star-token.spawning .star-socket { animation: none !important; }
 }
 </style>

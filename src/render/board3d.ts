@@ -23,10 +23,10 @@ const FACTION_GLOW: Record<Faction, string> = {
   player: '#FFD98A',
   ai: '#9DBBFF',
 }
-/** 阵营符号：我方四角星芒，对手空心圆环，与色相/颜色无关的第二辨识通道。 */
-const FACTION_MARK: Record<Faction, 'star' | 'ring'> = {
+/** v4.6 阵营符号：我方四角星芒 ✦，对手叉形 ✕，剪影差异最大（色盲可辨）。 */
+const FACTION_MARK: Record<Faction, 'star' | 'cross'> = {
   player: 'star',
-  ai: 'ring',
+  ai: 'cross',
 }
 
 /** 格子可见尺寸占格距比例：v4.3 调到 0.98 让格子紧贴（目标图几乎无缝），与拾取平面一致。 */
@@ -70,12 +70,27 @@ function createStarMarkTexture(): THREE.DataTexture {
   })
 }
 
-/** 空心圆环 ◎ + 中心点，与星芒剪影拉开形状差异，小屏缩略也能辨认。 */
-function createRingMarkTexture(): THREE.DataTexture {
+/** v4.6 叉形 ✕：两条对角带，与星芒剪影差异最大，小屏缩略也能辨认。 */
+function createCrossMarkTexture(): THREE.DataTexture {
   return makeDataTexture(128, (nx, ny, r) => {
-    if (Math.abs(r - 0.62) <= 0.11) return 1
-    if (r <= 0.14) return 1
-    return 0
+    if (r > 0.9) return 0
+    // 两条对角线：|nx|≈|ny| 的带状区域
+    const diag = Math.abs(Math.abs(nx) - Math.abs(ny))
+    return diag <= 0.13 ? 1 : 0
+  })
+}
+
+/** v4.6 金属托座：六边形黑铁底 + 暗金内圈的程序纹理（白色，材质再用暗金/黑铁色着色）。 */
+function createSocketTexture(): THREE.DataTexture {
+  return makeDataTexture(128, (nx, ny, _r) => {
+    const ax = Math.abs(nx)
+    const ay = Math.abs(ny)
+    // 平顶六边形距离场：六边形内 <=1
+    const hex = Math.max(ax * 0.87 + ay * 0.5, ay) / 0.87
+    if (hex > 1) return 0
+    if (hex > 0.86) return 1 // 外圈暗金
+    if (hex > 0.78) return 0.45 // 内圈过渡
+    return 0.08 // 黑铁底
   })
 }
 
@@ -108,16 +123,20 @@ export class Board3D {
   private readonly cardGeometry = new THREE.PlaneGeometry(1, 1)
   private readonly pipGeometry = new THREE.SphereGeometry(1, 8, 6)
   private readonly borderGeometry = new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1))
-  /** v4.5 阵营符号 / 光晕纹理与材质：所有棋子共享，dispose 时统一释放。 */
+  /** v4.6 阵营符号 / 光晕 / 托座纹理与材质：所有棋子共享，dispose 时统一释放。 */
   private readonly starMarkTextures: Record<Faction, THREE.DataTexture> = {
-    player: FACTION_MARK.player === 'star' ? createStarMarkTexture() : createRingMarkTexture(),
-    ai: FACTION_MARK.ai === 'star' ? createStarMarkTexture() : createRingMarkTexture(),
+    player: FACTION_MARK.player === 'star' ? createStarMarkTexture() : createCrossMarkTexture(),
+    ai: FACTION_MARK.ai === 'star' ? createStarMarkTexture() : createCrossMarkTexture(),
   }
   private readonly glowTexture = createGlowTexture()
+  private readonly socketTexture = createSocketTexture()
   private readonly markMaterials: Record<Faction, THREE.MeshBasicMaterial>
   private readonly glowMaterials: Record<Faction, THREE.MeshBasicMaterial>
-  private readonly backingMaterials: Record<Faction, THREE.MeshBasicMaterial>
   private readonly pipMaterials: Record<Faction, THREE.MeshBasicMaterial>
+  private readonly socketMaterial = new THREE.MeshBasicMaterial({
+    map: this.socketTexture,
+    color: '#c9a24d', transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide,
+  })
   private readonly shadowMaterial = new THREE.MeshBasicMaterial({
     color: '#000000', transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide,
   })
@@ -156,24 +175,16 @@ export class Board3D {
       map: this.glowTexture,
       color: FACTION_GLOW[faction],
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.3,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
-    })
-    const makeBacking = (faction: Faction): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({
-      color: FACTION_COLOR[faction],
-      transparent: true,
-      opacity: 0.55,
-      side: THREE.DoubleSide,
-      depthWrite: false,
     })
     const makePip = (faction: Faction): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({
       color: FACTION_GLOW[faction],
     })
     this.markMaterials = { player: makeMark('player'), ai: makeMark('ai') }
     this.glowMaterials = { player: makeGlow('player'), ai: makeGlow('ai') }
-    this.backingMaterials = { player: makeBacking('player'), ai: makeBacking('ai') }
     this.pipMaterials = { player: makePip('player'), ai: makePip('ai') }
     scene.add(this.root)
   }
@@ -300,26 +311,27 @@ export class Board3D {
     glow.position.z = -0.04
     group.add(glow)
 
-    // 阵营色实心背板：从原来的 28% 淡块提高不透明度，成为阵营色的第一视觉信号。
-    const backing = new THREE.Mesh(this.cardGeometry, this.backingMaterials[faction])
-    backing.scale.set(this.cell * 0.82, this.cell * 0.82, 1)
-    backing.position.z = -0.02
-    group.add(backing)
+    // v4.6 金属托座：六边形黑铁 + 暗金圈，略大于晶石，让它像嵌在格子里。
+    const socket = new THREE.Mesh(this.cardGeometry, this.socketMaterial)
+    socket.scale.set(this.cell * 0.8, this.cell * 0.8, 1)
+    socket.position.z = -0.02
+    group.add(socket)
 
-    // 卡面：阵营色主导 + 色相内芯，二者都只影响外观。
+    // 晶石卡面：v4.6 切面高光由 holo.frag 生成，阵营色主导 + 色相内芯，二者都只影响外观。
     const material = createHoloMaterial(
       new THREE.Color(FACTION_COLOR[faction]),
       new THREE.Color(HUE_COLOR[star.hue]),
       this.noise,
     )
     const card = new THREE.Mesh(this.cardGeometry, material)
-    card.scale.set(this.cell * 0.74, this.cell * 0.74, 1)
+    card.scale.set(this.cell * 0.7, this.cell * 0.7, 1)
+    card.position.z = 0.005
     group.add(card)
 
-    // 阵营符号：我方四角星芒 / 对手空心圆环，形状通道与颜色无关。
+    // 阵营符号：我方四角星芒 ✦ / 对手叉形 ✕，形状通道与颜色无关。
     const mark = new THREE.Mesh(this.cardGeometry, this.markMaterials[faction])
-    mark.scale.set(this.cell * 0.42, this.cell * 0.42, 1)
-    mark.position.z = 0.02
+    mark.scale.set(this.cell * 0.38, this.cell * 0.38, 1)
+    mark.position.z = 0.03
     group.add(mark)
 
     // 接口点与光度点用阵营发光色，颜色归属一致；保留位置与数量，规则不变。
@@ -480,12 +492,13 @@ export class Board3D {
     this.noise.dispose()
     Object.values(this.markMaterials).forEach((m) => m.dispose())
     Object.values(this.glowMaterials).forEach((m) => m.dispose())
-    Object.values(this.backingMaterials).forEach((m) => m.dispose())
     Object.values(this.pipMaterials).forEach((m) => m.dispose())
     this.shadowMaterial.dispose()
+    this.socketMaterial.dispose()
     this.starMarkTextures.player.dispose()
     this.starMarkTextures.ai.dispose()
     this.glowTexture.dispose()
+    this.socketTexture.dispose()
     this.scene.remove(this.root)
   }
 }
