@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * v4.8 切面宝石徽章棋子（纯 2D 覆盖层 / SVG 多边形，非真 3D）。
- * 只读 store.game.board 与相机常量做投影，不改 StarBoard 内部 Three.js 场景/相机/着色器，
- * 也不触碰任何规则 / 数值 / 卡牌 / 格数 / 布局 / 棋子数量与位置。
- * 造型参照参考图：多面切割宝石（16 放射切面 + 八边形台面）+ 中心大浮雕八角星 +
- * 厚重金属包边（磨损暗金）+ 圆形金属托座 + 轻微浮起与柔和投影。
- * 阵营：我方暖金 / 对手冷蓝；宝石内部柔和内发光，颜色沉稳不刺眼。
+ * v4.9 星神星轨棋子（纯 2D 覆盖层 / SVG + CSS，非真 3D）。
+ * 视觉风格参照《金铲铲之战·星神》赛季：棋子脚下是发光星轨圆环底座
+ * （多层同心辉光 + 双向缓慢旋转的星点轨道 + 星云辉光），周围漂浮星屑，
+ * 整体梦幻通透、精致高质感。
+ * 只读 store.game.board 与相机常量做投影，不改 StarBoard 内部 Three.js 场景/
+ * 相机/着色器，也不触碰任何规则 / 数值 / 卡牌 / 格数 / 布局 / 棋子数量与位置。
+ * 保留多切面宝石 + 中心浮雕星芒；阵营靠辉光色区分：我方暖金 / 对手冷蓝。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGameStore } from '../../state/store'
@@ -109,7 +110,7 @@ watch(tokens, (list) => {
           const next = new Set(spawning.value)
           next.delete(token.uid)
           spawning.value = next
-        }, 340)
+        }, 420)
       }
     }
     if (delay > 0) later(show, delay)
@@ -152,7 +153,7 @@ onBeforeUnmount(() => {
   timers.clear()
 })
 
-/* ---------------- v4.8 切面几何（确定性，无随机） ---------------- */
+/* ---------------- 切面几何（确定性，无随机） ---------------- */
 /** 极坐标点：deg=0 指向正上，返回 SVG "x,y" 字符串。 */
 function polar(r: number, deg: number): string {
   const a = (deg - 90) * Math.PI / 180
@@ -190,6 +191,15 @@ const starPts = (() => {
   }
   return pts.join(' ')
 })()
+
+/** 漂浮星屑：位置固定（确定性），闪烁节奏用 CSS animation-delay 错开。 */
+const motes = [
+  { x: 8, y: 24, d: 0, s: 3.2 },
+  { x: 90, y: 18, d: 0.7, s: 2.6 },
+  { x: 12, y: 76, d: 1.4, s: 2.4 },
+  { x: 88, y: 71, d: 0.35, s: 3.0 },
+  { x: 50, y: 3, d: 1.05, s: 2.2 },
+]
 </script>
 
 <template>
@@ -208,29 +218,32 @@ const starPts = (() => {
       }"
     >
       <span class="star-shadow" />
-      <!-- 圆形金属托座：黑铁 + 暗金圈，略下沉承托宝石 -->
-      <span class="star-socket" />
-      <!-- 厚重金属包边：磨损暗金 conic 明暗 + 铆钉 -->
+      <!-- 星神星轨光环底座：多层同心辉光 + 双向旋转星点（金铲铲星神风） -->
+      <span class="star-orbit" />
+      <!-- 细金属包边：承托宝石，收敛为精致亮边 -->
       <span class="star-rim" />
-      <!-- 切面宝石：SVG 多边形做真实切割面，非光滑球面 -->
+      <!-- 切面宝石：SVG 多边形真切割 + 星云内芯，非光滑球面 -->
       <svg class="star-gem" viewBox="0 0 100 100" aria-hidden="true">
         <circle cx="50" cy="50" r="47" class="gem-bed" />
-        <!-- 16 放射切面 -->
         <polygon v-for="(f, i) in facets" :key="`f${i}`" :points="f.pts" :class="['facet', shadeClass(f.shade)]" />
-        <!-- 中央八边形台面 + 8 个梯形小面 -->
         <polygon :points="tableOuter" class="table" />
         <polygon v-for="(t, i) in tableFacets" :key="`t${i}`" :points="t.pts" :class="['tfacet', shadeClass(t.shade)]" />
         <polygon :points="tableInner" class="table-core" />
-        <!-- 内部柔和透光 -->
-        <circle cx="41" cy="36" r="24" class="inner-glow" />
+        <!-- 星云内芯：柔和通透的阵营色辉光，不做整面塑料高光 -->
+        <circle cx="46" cy="40" r="26" class="nebula" />
+        <circle cx="41" cy="35" r="15" class="inner-glow" />
         <!-- 中心浮雕八角星：投影 + 主体 + 左上高光斜面 -->
         <polygon :points="starPts" class="emblem-shadow" />
         <polygon :points="starPts" class="emblem-body" />
         <polygon :points="starPts" class="emblem-hi" />
-        <!-- 两处锐利切面反光 -->
         <polygon points="34,30 45,24 40,35" class="spark" />
         <polygon points="70,60 76,68 66,66" class="spark spark-2" />
       </svg>
+      <!-- 周围漂浮星屑 -->
+      <span class="star-motes">
+        <i v-for="(m, i) in motes" :key="`m${i}`"
+          :style="{ left: `${m.x}%`, top: `${m.y}%`, width: `${m.s}px`, height: `${m.s}px`, animationDelay: `${m.d}s` }" />
+      </span>
       <!-- 色相内芯：影响计分，保留为宝石下方小点供读取 -->
       <span class="star-hue-core" />
     </div>
@@ -249,116 +262,134 @@ const starPts = (() => {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  /* v4.8 我方暖金宝石：5 档切面色阶（深 → 亮） */
-  --gem-s1: #583908;
-  --gem-s2: #7d5411;
-  --gem-s3: #a6741a;
-  --gem-s4: #cf9b28;
-  --gem-s5: #ecc35c;
-  --gem-bed: #6b470e;
-  --gem-edge: rgba(52, 33, 6, 0.55);
-  --inner: rgba(255, 232, 165, 0.28);
-  --glow-a: 0.3;
-  --gem-glow: 232, 184, 75;
+  /* 我方暖金宝石：5 档切面色阶（深 → 亮） */
+  --gem-s1: #6b4710;
+  --gem-s2: #92601a;
+  --gem-s3: #bd8530;
+  --gem-s4: #e0ad4a;
+  --gem-s5: #f6d47e;
+  --gem-bed: #5a3c0f;
+  --gem-edge: rgba(40, 24, 4, 0.5);
+  /* 星神辉光：暖金星轨 */
+  --orbit-glow: 246, 205, 116;
+  --nebula-col: 255, 222, 150;
+  --inner: rgba(255, 240, 190, 0.34);
+  --glow-a: 0.38;
   /* 浮雕星芒：亮金主体 + 深金描边 + 白金高光 */
-  --emblem: #ffe6a0;
-  --emblem-edge: #5f3e0b;
-  --emblem-hi: #fff7dd;
-  --emblem-shadow: rgba(38, 24, 4, 0.62);
-  /* 金属包边 */
-  --rim-a: #7c6129;
-  --rim-b: #d9b76c;
-  --rim-c: #463718;
+  --emblem: #fff0bd;
+  --emblem-edge: #6b4712;
+  --emblem-hi: #fff9e4;
+  --emblem-shadow: rgba(46, 28, 4, 0.6);
+  /* 细金属包边 */
+  --rim-a: #9c7c3a;
+  --rim-b: #f0d492;
+  --rim-c: #5a461f;
 }
 .star-token.foe {
-  /* v4.8 对手冷蓝宝石：沉稳冷蓝，不刺眼 */
-  --gem-s1: #10244f;
-  --gem-s2: #1b3a75;
-  --gem-s3: #2c559c;
-  --gem-s4: #4172bf;
-  --gem-s5: #6f9bdd;
-  --gem-bed: #173264;
-  --gem-edge: rgba(7, 18, 46, 0.6);
-  --inner: rgba(190, 218, 255, 0.24);
-  --glow-a: 0.28;
-  --gem-glow: 91, 141, 255;
-  /* 冷银浮雕星 */
-  --emblem: #d9e7ff;
-  --emblem-edge: #1b3468;
+  /* 对手冷蓝宝石：沉稳冷蓝，不刺眼 */
+  --gem-s1: #14284f;
+  --gem-s2: #20447e;
+  --gem-s3: #3561a6;
+  --gem-s4: #5083cc;
+  --gem-s5: #86b0ec;
+  --gem-bed: #163063;
+  --gem-edge: rgba(7, 18, 46, 0.55);
+  /* 星神辉光：冷蓝星轨 */
+  --orbit-glow: 122, 168, 255;
+  --nebula-col: 150, 190, 255;
+  --inner: rgba(200, 226, 255, 0.32);
+  --glow-a: 0.36;
+  --emblem: #e2edff;
+  --emblem-edge: #24447f;
   --emblem-hi: #ffffff;
-  --emblem-shadow: rgba(6, 16, 42, 0.66);
+  --emblem-shadow: rgba(6, 16, 42, 0.64);
+  --rim-a: #5b74a8;
+  --rim-b: #c8d9f5;
+  --rim-c: #2b3c63;
 }
 /* 色相内芯：曦光金 / 潮汐中立青绿 / 幽影紫，面积很小不影响阵营辨识 */
 .star-token.dawn { --hue-dot: 255, 217, 138; }
 .star-token.tide { --hue-dot: 95, 224, 192; }
 .star-token.shade { --hue-dot: 183, 156, 255; }
 
-/* 贴地柔和投影：棋子略微上浮，投影留在底部 */
+/* 贴地柔和投影：棋子略微上浮，星轨光环悬在投影之上 */
 .star-shadow {
   position: absolute;
-  inset: 15%;
+  inset: 20%;
   border-radius: 50%;
-  transform: translate(4%, 17%) scale(1.05);
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.3) 46%, transparent 72%);
+  transform: translate(3%, 15%) scale(1.06);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.26) 48%, transparent 72%);
   filter: blur(3px);
 }
 
-/* 圆形金属托座：黑铁底 + 暗金圈，略下沉 */
-.star-socket {
-  position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  transform: translateY(8%);
-  background: radial-gradient(circle at 50% 34%, #36313a 0%, #17141c 56%, #0a0910 100%);
-  box-shadow:
-    inset 0 0 0 2px rgba(178, 143, 72, 0.8),
-    inset 0 0 0 4px rgba(40, 33, 20, 0.9),
-    inset 0 3px 6px rgba(230, 200, 130, 0.22),
-    0 3px 6px rgba(0, 0, 0, 0.6);
-}
-
-/* 厚重金属包边：磨损暗金 conic 明暗 + 内侧压暗 + 铆钉 */
-.star-rim {
-  position: absolute;
-  inset: 10%;
-  border-radius: 50%;
-  background:
-    repeating-conic-gradient(from 0deg, rgba(0, 0, 0, 0.14) 0deg 2deg, transparent 2deg 9deg),
-    conic-gradient(from 205deg,
-      var(--rim-c) 0deg, var(--rim-a) 32deg, var(--rim-b) 74deg, var(--rim-c) 118deg,
-      var(--rim-a) 168deg, var(--rim-b) 212deg, var(--rim-c) 256deg, var(--rim-a) 300deg,
-      var(--rim-b) 336deg, var(--rim-c) 360deg);
-  box-shadow:
-    inset 0 0 0 1.5px rgba(18, 13, 4, 0.85),
-    inset 0 0 0 3px rgba(240, 216, 152, 0.26),
-    inset 0 2px 5px rgba(255, 238, 190, 0.22),
-    inset 0 -3px 7px rgba(0, 0, 0, 0.55),
-    0 2px 4px rgba(0, 0, 0, 0.6);
-}
-/* 包边铆钉：圆周 8 颗小金点，强化金属装配感 */
-.star-rim::after {
-  content: '';
+/* ===== 星神星轨光环底座（金铲铲·星神风）=====
+   多层同心辉光 + 蓝紫星云外晕，最内圈留出宝石位置。 */
+.star-orbit {
   position: absolute;
   inset: 0;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 50% 6%, var(--rim-b) 0 1.4px, transparent 2px),
-    radial-gradient(circle at 81% 19%, var(--rim-b) 0 1.4px, transparent 2px),
-    radial-gradient(circle at 94% 50%, var(--rim-b) 0 1.4px, transparent 2px),
-    radial-gradient(circle at 81% 81%, var(--rim-b) 0 1.4px, transparent 2px),
-    radial-gradient(circle at 50% 94%, var(--rim-b) 0 1.4px, transparent 2px),
-    radial-gradient(circle at 19% 81%, var(--rim-b) 0 1.4px, transparent 2px),
-    radial-gradient(circle at 6% 50%, var(--rim-b) 0 1.4px, transparent 2px),
-    radial-gradient(circle at 19% 19%, var(--rim-b) 0 1.4px, transparent 2px);
-  opacity: 0.85;
+    radial-gradient(circle at 50% 50%, transparent 44%, rgba(var(--orbit-glow), 0.14) 47%, transparent 53%),
+    radial-gradient(circle at 50% 50%, transparent 58%, rgba(var(--orbit-glow), 0.62) 61%, rgba(var(--orbit-glow), 0.16) 66%, transparent 71%),
+    radial-gradient(circle at 50% 50%, transparent 74%, rgba(140, 118, 255, 0.22) 79%, transparent 88%),
+    radial-gradient(circle at 50% 50%, rgba(var(--orbit-glow), 0.16) 0%, transparent 58%);
+  filter: drop-shadow(0 0 5px rgba(var(--orbit-glow), 0.5));
+}
+/* 外层星点轨道：顺时针缓慢旋转 */
+.star-orbit::before {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg,
+    rgba(var(--orbit-glow), 0) 0deg 24deg,
+    rgba(var(--orbit-glow), 0.95) 25deg 27deg,
+    rgba(255, 255, 255, 0.85) 27.5deg 28deg,
+    rgba(var(--orbit-glow), 0) 29deg 55deg);
+  -webkit-mask: radial-gradient(circle, transparent 70%, #000 72%, #000 79%, transparent 81%);
+  mask: radial-gradient(circle, transparent 70%, #000 72%, #000 79%, transparent 81%);
+  animation: orbit-cw 22s linear infinite;
+}
+/* 内层星点轨道：逆时针旋转，细密亮点 */
+.star-orbit::after {
+  content: '';
+  position: absolute;
+  inset: 15%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 12deg,
+    rgba(255, 255, 255, 0) 0deg 42deg,
+    rgba(255, 255, 255, 0.85) 43deg 44deg,
+    rgba(255, 255, 255, 0) 45deg 82deg);
+  -webkit-mask: radial-gradient(circle, transparent 74%, #000 76%, #000 82%, transparent 84%);
+  mask: radial-gradient(circle, transparent 74%, #000 76%, #000 82%, transparent 84%);
+  animation: orbit-ccw 16s linear infinite;
 }
 
-/* 切面宝石：轻微上浮 + 柔和外发光 */
+/* 细金属包边：磨损明暗 conic + 内压暗，收敛为精致亮边 */
+.star-rim {
+  position: absolute;
+  inset: 15%;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(from 0deg, rgba(0, 0, 0, 0.11) 0deg 2deg, transparent 2deg 11deg),
+    conic-gradient(from 205deg,
+      var(--rim-c) 0deg, var(--rim-a) 40deg, var(--rim-b) 84deg, var(--rim-c) 132deg,
+      var(--rim-a) 182deg, var(--rim-b) 226deg, var(--rim-c) 274deg, var(--rim-a) 320deg,
+      var(--rim-b) 352deg, var(--rim-c) 360deg);
+  box-shadow:
+    inset 0 0 0 1px rgba(15, 10, 2, 0.7),
+    inset 0 0 0 2.4px rgba(255, 240, 196, 0.28),
+    inset 0 1.5px 4px rgba(255, 246, 214, 0.3),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.5),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* 切面宝石：轻微上浮 + 柔和阵营色外发光 */
 .star-gem {
   position: absolute;
-  inset: 19%;
+  inset: 20%;
   transform: translateY(-3%);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 5px rgba(var(--gem-glow), var(--glow-a)));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 6px rgba(var(--gem-glow, var(--orbit-glow)), var(--glow-a)));
   overflow: visible;
 }
 
@@ -372,7 +403,8 @@ const starPts = (() => {
 .s5 { fill: var(--gem-s5); }
 .table { fill: var(--gem-s4); stroke: var(--gem-edge); stroke-width: 0.8; }
 .table-core { fill: var(--gem-s5); stroke: var(--gem-edge); stroke-width: 0.7; }
-/* 内部柔和透光：低透明度亮色圆，不刺眼 */
+/* 星云内芯 + 内部柔光：低透明度亮色，通透不刺眼 */
+.nebula { fill: rgba(var(--nebula-col), 0.2); }
 .inner-glow { fill: var(--inner); }
 
 /* 中心浮雕八角星：投影 → 主体（深描边） → 左上高光斜面 */
@@ -391,11 +423,25 @@ const starPts = (() => {
 .spark { fill: rgba(255, 255, 255, 0.5); }
 .spark-2 { fill: rgba(255, 255, 255, 0.26); }
 
+/* 漂浮星屑：闪烁 + 轻微上下浮动 */
+.star-motes {
+  position: absolute;
+  inset: 0;
+}
+.star-motes i {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #fff 0%, rgba(var(--orbit-glow), 0.9) 48%, transparent 100%);
+  box-shadow: 0 0 4px rgba(var(--orbit-glow), 0.9);
+  animation: mote-twinkle 2.4s ease-in-out infinite;
+}
+
 /* 色相内芯：宝石下方小点，供读取影响计分的色相 */
 .star-hue-core {
   position: absolute;
   left: 50%;
-  top: 82%;
+  top: 84%;
   width: 12%;
   height: 7%;
   transform: translate(-50%, -50%);
@@ -405,11 +451,17 @@ const starPts = (() => {
   opacity: 0.9;
 }
 
-/* 落子生成：宝石由内向外点亮并轻微回落 */
-.star-token.spawning .star-gem { animation: token-spawn 340ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.star-token.spawning .star-rim { animation: token-rim 340ms ease-out both; }
-.star-token.spawning .star-socket { animation: token-socket 340ms ease-out both; }
+/* 落子生成：星轨由内向外点亮 + 宝石轻微回落 */
+.star-token.spawning .star-gem { animation: token-spawn 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.star-token.spawning .star-rim { animation: token-rim 420ms ease-out both; }
+.star-token.spawning .star-orbit { animation: orbit-spawn 420ms ease-out both; }
 
+@keyframes orbit-cw { to { transform: rotate(360deg); } }
+@keyframes orbit-ccw { to { transform: rotate(-360deg); } }
+@keyframes mote-twinkle {
+  0%, 100% { opacity: 0.25; transform: translate(-50%, -50%) scale(0.7); }
+  50% { opacity: 1; transform: translate(-50%, calc(-50% - 2px)) scale(1.15); }
+}
 @keyframes token-spawn {
   from { transform: translateY(-3%) scale(0.34) rotate(-12deg); opacity: 0; }
   to { transform: translateY(-3%) scale(1) rotate(0); opacity: 1; }
@@ -418,14 +470,17 @@ const starPts = (() => {
   from { transform: scale(0.6); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
-@keyframes token-socket {
-  from { transform: translateY(8%) scale(0.7); opacity: 0; }
-  to { transform: translateY(8%) scale(1); opacity: 1; }
+@keyframes orbit-spawn {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .star-orbit::before,
+  .star-orbit::after,
+  .star-motes i { animation: none !important; }
   .star-token.spawning .star-gem,
   .star-token.spawning .star-rim,
-  .star-token.spawning .star-socket { animation: none !important; }
+  .star-token.spawning .star-orbit { animation: none !important; }
 }
 </style>
